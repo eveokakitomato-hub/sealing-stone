@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>封印石プロトタイプ（仮）</title>
+<title>封印石（正式版フェーズ1）</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
   html,body { width:100%; height:100%; overflow:hidden; background:#0a0e1a; font-family:"Hiragino Sans","Noto Sans JP",sans-serif; touch-action:none; }
@@ -11,40 +11,70 @@
   canvas { display:block; }
   #hud { position:fixed; top:0; left:0; right:0; display:flex; justify-content:center; gap:12px; padding:12px; pointer-events:none; z-index:10; }
   .pill { background:rgba(10,14,30,.65); color:#dfe6ff; border:1px solid rgba(140,160,255,.35); border-radius:999px; padding:6px 16px; font-size:15px; font-weight:700; letter-spacing:.05em; }
+  #partyHud { position:fixed; left:12px; top:64px; z-index:10; pointer-events:none; display:none; flex-direction:column; gap:6px; }
+  .partyRow { background:rgba(10,14,30,.65); border:1px solid rgba(140,160,255,.3); border-radius:10px; padding:5px 12px; color:#dfe6ff; font-size:13px; font-weight:700; min-width:168px; }
+  .partyRow .st-normal { color:#9fe8a8; } .partyRow .st-injured { color:#ffb35c; }
+  .partyRow .st-captured { color:#ff7b7b; } .partyRow .st-dead { color:#8a93ad; } .partyRow .st-escaped { color:#ffd98a; }
   #prompt { position:fixed; left:50%; bottom:26%; transform:translateX(-50%); color:#fff; background:rgba(10,14,30,.7); border:1px solid rgba(160,180,255,.4); border-radius:10px; padding:8px 18px; font-size:16px; font-weight:700; display:none; z-index:10; pointer-events:none; text-align:center; }
   #progressWrap { position:fixed; left:50%; bottom:19%; transform:translateX(-50%); width:min(420px,80vw); display:none; z-index:10; pointer-events:none; }
   #progressLabel { color:#cfe0ff; text-align:center; font-size:14px; font-weight:700; margin-bottom:6px; text-shadow:0 1px 4px #000; }
   #progressBar { height:14px; background:rgba(255,255,255,.15); border:1px solid rgba(160,180,255,.5); border-radius:8px; overflow:hidden; }
   #progressFill { height:100%; width:0%; background:linear-gradient(90deg,#6ea8ff,#b18cff); transition:width .1s linear; }
+  #staminaWrap { position:fixed; left:50%; bottom:15.5%; transform:translateX(-50%); width:min(300px,60vw); display:none; z-index:10; pointer-events:none; }
+  #staminaBar { height:8px; background:rgba(255,255,255,.12); border:1px solid rgba(160,255,210,.4); border-radius:6px; overflow:hidden; }
+  #staminaFill { height:100%; width:100%; background:#7ce8b0; }
   #skillCheck { position:fixed; left:50%; top:42%; transform:translate(-50%,-50%); width:150px; height:150px; display:none; z-index:11; pointer-events:none; }
   #skillCheck svg { width:100%; height:100%; }
   #toast { position:fixed; left:50%; top:18%; transform:translateX(-50%); color:#fff; font-size:20px; font-weight:800; text-shadow:0 2px 10px #000; opacity:0; transition:opacity .3s; z-index:12; pointer-events:none; text-align:center; width:92vw; }
-  #overlay { position:fixed; inset:0; background:rgba(5,8,18,.88); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; z-index:20; color:#e6ecff; text-align:center; padding:24px; }
-  #overlay h1 { font-size:30px; letter-spacing:.12em; }
-  #overlay p { font-size:15px; line-height:1.9; color:#b9c6ee; }
-  #startBtn { pointer-events:auto; background:linear-gradient(135deg,#4a6cf7,#8a5cf6); color:#fff; border:none; border-radius:12px; padding:14px 44px; font-size:18px; font-weight:800; cursor:pointer; }
+  #warnVignette { position:fixed; inset:0; pointer-events:none; z-index:8; opacity:0;
+    background:radial-gradient(ellipse at center, transparent 52%, rgba(200,20,30,.55) 100%); }
+  #hurtVignette { position:fixed; inset:0; pointer-events:none; z-index:8; opacity:0;
+    background:radial-gradient(ellipse at center, transparent 58%, rgba(180,10,20,.7) 100%); }
+  #curseVignette { position:fixed; inset:0; pointer-events:none; z-index:8; opacity:0;
+    background:radial-gradient(ellipse at center, transparent 60%, rgba(120,40,200,.55) 100%); }
+  #warnText { position:fixed; left:50%; top:12%; transform:translateX(-50%); color:#ff9a9a; font-size:17px; font-weight:800;
+    text-shadow:0 2px 8px #000; display:none; z-index:11; pointer-events:none; }
+  #overlay { position:fixed; inset:0; background:rgba(5,8,18,.9); display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:14px; z-index:20; color:#e6ecff; text-align:center; padding:26px 18px; overflow-y:auto; }
+  #overlay h1 { font-size:30px; letter-spacing:.12em; margin-top:8px; }
+  #overlay p { font-size:15px; line-height:1.8; color:#b9c6ee; }
+  #overlay h2 { font-size:16px; color:#cfe0ff; letter-spacing:.08em; margin-top:6px; }
+  .selGrid { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; max-width:760px; }
+  .selBtn { pointer-events:auto; background:rgba(40,52,96,.55); color:#dfe6ff; border:2px solid rgba(140,160,255,.35);
+    border-radius:12px; padding:9px 13px; font-size:14px; font-weight:700; cursor:pointer; text-align:left; line-height:1.45; }
+  .selBtn small { display:block; font-size:11px; font-weight:400; color:#a9b8e4; }
+  .selBtn.sel { border-color:#ffd98a; background:rgba(96,76,40,.55); }
+  #startBtn, .bigBtn { pointer-events:auto; background:linear-gradient(135deg,#4a6cf7,#8a5cf6); color:#fff; border:none; border-radius:12px; padding:14px 44px; font-size:18px; font-weight:800; cursor:pointer; margin:8px 0 20px; }
   #crosshair { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); width:6px; height:6px; border-radius:50%; background:rgba(255,255,255,.85); box-shadow:0 0 6px rgba(0,0,0,.8); z-index:9; pointer-events:none; display:none; }
   #joyBase { position:fixed; left:26px; bottom:30px; width:120px; height:120px; border-radius:50%; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.25); z-index:15; display:none; }
   #joyKnob { position:absolute; left:50%; top:50%; width:52px; height:52px; border-radius:50%; background:rgba(255,255,255,.35); transform:translate(-50%,-50%); }
   .touchBtn { position:fixed; right:26px; width:84px; height:84px; border-radius:50%; background:rgba(90,120,255,.35); border:2px solid rgba(170,190,255,.7); color:#fff; font-size:16px; font-weight:800; z-index:15; display:none; align-items:center; justify-content:center; }
   #unsealBtn { bottom:120px; }
   #timingBtn { bottom:26px; background:rgba(255,170,60,.35); border-color:rgba(255,205,130,.8); }
+  #abilityBtn { right:124px; bottom:120px; width:68px; height:68px; font-size:13px; background:rgba(200,120,255,.3); border-color:rgba(220,170,255,.7); }
   html.nocursor, html.nocursor * { cursor:none !important; }
   #dashBtn { right:124px; bottom:26px; width:64px; height:64px; font-size:13px; background:rgba(120,255,190,.25); border-color:rgba(160,255,210,.6); }
+  .resultTable { border-collapse:collapse; margin:6px auto; }
+  .resultTable td { padding:6px 16px; font-size:16px; color:#dfe6ff; border-bottom:1px solid rgba(140,160,255,.25); text-align:left; }
 </style>
 </head>
 <body>
 <div id="game"></div>
+<div id="warnVignette"></div>
+<div id="hurtVignette"></div>
+<div id="curseVignette"></div>
 <div id="hud">
   <div class="pill" id="stoneCount">封印石 0 / 5</div>
   <div class="pill" id="timer">00:00</div>
 </div>
+<div id="partyHud"></div>
+<div id="warnText">⚠ キラー接近</div>
 <div id="crosshair"></div>
 <div id="prompt"></div>
 <div id="progressWrap">
   <div id="progressLabel">封印を解いている…</div>
   <div id="progressBar"><div id="progressFill"></div></div>
 </div>
+<div id="staminaWrap"><div id="staminaBar"><div id="staminaFill"></div></div></div>
 <div id="skillCheck">
   <svg viewBox="0 0 100 100">
     <circle cx="50" cy="50" r="44" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="5"/>
@@ -58,17 +88,21 @@
 <div id="joyBase"><div id="joyKnob"></div></div>
 <div class="touchBtn" id="unsealBtn">解く</div>
 <div class="touchBtn" id="timingBtn">押す</div>
+<div class="touchBtn" id="abilityBtn">能力</div>
 <div class="touchBtn" id="dashBtn">ダッシュ</div>
 <div id="overlay">
-  <h1>封印石プロトタイプ</h1>
-  <p style="font-size:12px;color:#7d8cbd">試作 v5</p>
-  <p>封印石を5個解いて、脱出ゲートから逃げよう。<br>
-  石のそばで長押しすると封印が解けていく。<br>
-  途中で出るタイミング判定は、針が黄色いゾーンに来たら押す！</p>
+  <h1>封印石</h1>
+  <p>1対4 非対称対戦（CPUキラー戦）<br>
+  仲間3人と協力して封印石を5個解き、脱出ゲートから逃げよう。<br>
+  キラーに2回攻撃されると捕まってしまう。仲間を助け合おう。</p>
+  <h2>あなたの役を選ぶ</h2>
+  <div class="selGrid" id="roleGrid"></div>
+  <h2>キラーを選ぶ</h2>
+  <div class="selGrid" id="killerGrid"></div>
   <p id="controlsText"></p>
   <button id="startBtn">スタート</button>
 </div>
-<script>window.addEventListener("error",function(e){var o=document.getElementById("overlay");if(o){var p=document.createElement("p");p.style.color="#ff8a8a";p.textContent="エラー: "+e.message;o.appendChild(p);}});</script><script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
+<script>window.addEventListener("error",function(e){var o=document.getElementById("overlay");if(o){o.style.display="flex";var p=document.createElement("p");p.style.color="#ff8a8a";p.textContent="エラー: "+e.message;o.appendChild(p);}});</script><script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
  * @license
  * Copyright 2010-2023 Three.js Authors
@@ -79,10 +113,54 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 <script>
 (function(){
 'use strict';
+
+// ================= 調整用定数（仮値） =================
+var CFG = {
+  needStones: 5,
+  unsealTime: 22,          // 1人で封印石1個を解く秒数
+  multiBonus: 0.6,         // 2人目以降の貢献倍率
+  cpuUnsealMult: 1.0,     // CPUの解く速度倍率
+  rescueTime: 4,           // 救出にかかる秒数
+  healTime: 6,             // 回復にかかる秒数
+  captureTimer1: 60,       // 1回目の捕獲の救出待ち制限時間
+  captureTimer2: 40,       // 2回目の捕獲の救出待ち制限時間
+  walkSpeed: 4.3,
+  dashSpeed: 6.6,
+  cpuFleeSpeed: 5.85,
+  injuredMult: 0.85,       // 負傷時の移動倍率
+  hasteMult: 1.35, hasteTime: 2,   // 被弾直後の加速
+  immuneTime: 2.5,         // 救出直後の無敵時間
+  staminaMax: 100, staminaDrain: 22, staminaRegen: 14,
+  atkRange: 2.1, atkHitRange: 2.55, atkWindup: 0.35,
+  atkRecoverHit: 1.7, atkRecoverMiss: 1.3, atkRecoverCapture: 2.6,
+  trapStun: 3, trapMax: 3, trapCd: 12,
+  blindStun: 4, blindCd: 30, blindRange: 10.5,
+  teleportCd: 18, teleportDist: 11,
+  curseRadius: 9, curseMult: 0.75,
+  warnRadius: 22, warnRadiusScout: 32
+};
+
+var ROLES = [
+  {id:'mage',   name:'術師',   color:0x6ea8ff, desc:'封印石を解く速度+40%'},
+  {id:'scout',  name:'斥候',   color:0x7ce8b0, desc:'移動+10%。キラー接近を早く察知'},
+  {id:'healer', name:'治療師', color:0xffb3d9, desc:'救出・回復が2倍速い。近くで味方が回復'},
+  {id:'decoy',  name:'囮役',   color:0xffb35c, desc:'狙われやすい。Fで足止め罠を置ける'},
+  {id:'thief',  name:'盗賊',   color:0x9a8cff, desc:'キラーに気づかれにくい（探知半分）'},
+  { id:'miko',  name:'巫女',   color:0xff8a8a, desc:'味方全員の解く速度+10%'},
+  {id:'hunter', name:'狩人',   color:0xa8e063, desc:'Fで目くらまし（キラー停止）'},
+  {id:'smith',  name:'鍛冶師', color:0xd9c27c, desc:'タイミング判定の失敗ペナルティ無効'}
+];
+var KILLERS = [
+  {id:'knight', name:'亡霊の騎士', speed:5.3, detect:20, desc:'バランス型。追跡中に短距離瞬間移動'},
+  {id:'beast',  name:'魔物',       speed:5.9, detect:27, desc:'足が速く、探知範囲が広い'},
+  {id:'wraith', name:'悪霊',       speed:5.2, detect:20, desc:'姿が見えにくい。近くの者を呪いで減速'}
+];
+var CPU_NAMES = ['ユキ','ソラ','レン','ハナ','カイ','ミオ','リン','タク'];
+
 var isTouch = window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
 document.getElementById('controlsText').innerHTML = (isTouch ? '（タッチ操作）<br>' : '（マウス操作）<br>') + (isTouch
-  ? '左スティック：移動　右側ドラッグ：視点<br>「解く」長押し：封印を解く　「押す」：タイミング判定'
-  : 'WASD：移動　マウス：視点　Shift：ダッシュ<br>E長押し：封印を解く　Space：タイミング判定');
+  ? '左スティック：移動　右側ドラッグ：視点<br>「解く」長押し：解く/救出/回復　「押す」：タイミング判定　「能力」：役の能力'
+  : 'WASD：移動　マウス：視点　Shift：ダッシュ<br>E長押し：解く/救出/回復　Space：タイミング判定　F：役の能力');
 
 // ---------- scene ----------
 var scene = new THREE.Scene();
@@ -99,7 +177,6 @@ addEventListener('resize', function(){
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
-
 scene.add(new THREE.HemisphereLight(0x8fa8ff, 0x1a2030, 0.75));
 var moon = new THREE.DirectionalLight(0xbdd0ff, 1.1);
 moon.position.set(-30, 50, -20);
@@ -143,28 +220,23 @@ var glowTex = canvasTex(function(g,s){
 },128);
 
 // ---------- world building ----------
-var colliders = []; // {minX,maxX,minZ,maxZ}
+var colliders = []; // {minX,maxX,minZ,maxZ,h}
 function addBox(x,z,w,d,h,mat,y){
   var m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
   m.position.set(x,(y||0)+h/2,z);
   scene.add(m);
-  colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2});
+  colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,h:h});
   return m;
 }
 var wallMat = new THREE.MeshLambertMaterial({map:stoneTex});
 var darkMat = new THREE.MeshLambertMaterial({color:0x2a3049});
 var pillarMat = new THREE.MeshLambertMaterial({map:stoneTex, color:0xb8c2e0});
-
 var ground = new THREE.Mesh(new THREE.PlaneGeometry(120,120), new THREE.MeshLambertMaterial({map:groundTex}));
 ground.rotation.x = -Math.PI/2;
 scene.add(ground);
-
-// outer walls (map 64x64)
 var B = 32;
 addBox(0,-B,2*B+2,2,7,wallMat); addBox(0,B,2*B+2,2,7,wallMat);
 addBox(-B,0,2,2*B+2,7,wallMat); addBox(B,0,2,2*B+2,7,wallMat);
-
-// ruins layout: walls & pillars for hiding / loops
 var layout = [
   [-16,-16,14,2],[-16,-9,2,12],[14,-18,2,16],[8,-12,12,2],
   [-8,4,2,16],[-18,12,16,2],[16,10,2,18],[6,16,14,2],
@@ -176,14 +248,11 @@ var pillars = [[-10,-22],[22,-22],[-22,4],[12,2],[-12,20],[24,16],[2,-6],[-2,12]
 pillars.forEach(function(p){
   var m = new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.05,5.5,10), pillarMat);
   m.position.set(p[0],2.75,p[1]); scene.add(m);
-  colliders.push({minX:p[0]-0.95,maxX:p[0]+0.95,minZ:p[1]-0.95,maxZ:p[1]+0.95});
+  colliders.push({minX:p[0]-0.95,maxX:p[0]+0.95,minZ:p[1]-0.95,maxZ:p[1]+0.95,h:5.5});
 });
-// broken blocks
 [[-6,-16],[18,-8],[-20,-20],[10,22],[-14,-2],[26,6]].forEach(function(p){
   addBox(p[0],p[1],2.2,2.2,1.4,darkMat);
 });
-
-// stars & moon sprite
 var starGeo = new THREE.BufferGeometry(), starPos = [];
 for(var i=0;i<700;i++){
   var a=Math.random()*Math.PI*2, e=Math.random()*Math.PI*0.45+0.08, r=180;
@@ -215,7 +284,7 @@ var stones = stonePositions.map(function(p,idx){
   var light = new THREE.PointLight(0x6ea8ff, 14, 13, 1.8);
   light.position.y = 3; grp.add(light);
   scene.add(grp);
-  colliders.push({minX:p[0]-1.1,maxX:p[0]+1.1,minZ:p[1]-1.1,maxZ:p[1]+1.1});
+  colliders.push({minX:p[0]-1.1,maxX:p[0]+1.1,minZ:p[1]-1.1,maxZ:p[1]+1.1,h:3.7});
   return {x:p[0], z:p[1], progress:0, done:false, grp:grp, monolith:monolith, crystal:crystal, glow:glow, light:light, phase:Math.random()*10};
 });
 
@@ -236,42 +305,345 @@ gateGlow.position.y = 2.8; gateGlow.scale.set(11,11,1); gateGrp.add(gateGlow);
 var gateLight = new THREE.PointLight(0xffd98a, 0, 18, 1.8);
 gateLight.position.set(0,3,2); gateGrp.add(gateLight);
 scene.add(gateGrp);
-// ---------- player & input ----------
-var player = {x:0, z:26, yaw:Math.PI, pitch:0, r:0.55};
-var keys = {};
-var started = false, cleared = false, startTime = 0;
-var unsealHeld = false, dashHeld = false;
 
+// ---------- character meshes ----------
+function makeLabel(text, colorCss){
+  var c = document.createElement('canvas'); c.width = 320; c.height = 80;
+  var g = c.getContext('2d');
+  g.font = 'bold 40px "Hiragino Sans","Noto Sans JP",sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(0,0,0,.9)'; g.shadowBlur = 8;
+  g.fillStyle = colorCss || '#ffffff';
+  g.fillText(text, 160, 42);
+  var tex = new THREE.CanvasTexture(c);
+  var spr = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false}));
+  spr.scale.set(3.0, 0.75, 1);
+  return spr;
+}
+function survivorMesh(role){
+  var grp = new THREE.Group();
+  var cloakMat = new THREE.MeshLambertMaterial({color:role.color});
+  var body = new THREE.Mesh(new THREE.CylinderGeometry(0.30,0.46,1.15,10), cloakMat);
+  body.position.y = 0.95; grp.add(body);
+  var belt = new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.36,0.16,10), darkMat);
+  belt.position.y = 0.95; grp.add(belt);
+  var head = new THREE.Mesh(new THREE.SphereGeometry(0.27,12,10),
+    new THREE.MeshLambertMaterial({color:0xf2c9a0}));
+  head.position.y = 1.78; grp.add(head);
+  var hood = new THREE.Mesh(new THREE.ConeGeometry(0.36,0.62,10), cloakMat);
+  hood.position.y = 1.95; grp.add(hood);
+  var armL = new THREE.Group(); armL.position.set(-0.42,1.42,0);
+  var armLm = new THREE.Mesh(new THREE.CylinderGeometry(0.10,0.09,0.72,8), cloakMat);
+  armLm.position.y = -0.34; armL.add(armLm); grp.add(armL);
+  var armR = new THREE.Group(); armR.position.set(0.42,1.42,0);
+  var armRm = new THREE.Mesh(new THREE.CylinderGeometry(0.10,0.09,0.72,8), cloakMat);
+  armRm.position.y = -0.34; armR.add(armRm); grp.add(armR);
+  var legL = new THREE.Group(); legL.position.set(-0.17,0.45,0);
+  var legLm = new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.10,0.5,8), darkMat);
+  legLm.position.y = -0.24; legL.add(legLm); grp.add(legL);
+  var legR = new THREE.Group(); legR.position.set(0.17,0.45,0);
+  var legRm = new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.10,0.5,8), darkMat);
+  legRm.position.y = -0.24; legR.add(legRm); grp.add(legR);
+  var ring = new THREE.Mesh(new THREE.TorusGeometry(0.72,0.05,8,28),
+    new THREE.MeshBasicMaterial({color:0xff7b7b, transparent:true, opacity:0}));
+  ring.rotation.x = Math.PI/2; ring.position.y = 0.08; grp.add(ring);
+  return {grp:grp, armL:armL, armR:armR, legL:legL, legR:legR, ring:ring, body:body, head:head};
+}
+function killerMesh(type){
+  var grp = new THREE.Group();
+  var parts = {grp:grp};
+  if(type === 'knight'){
+    var armor = new THREE.MeshLambertMaterial({color:0x2c3350, emissive:0x101a3a, emissiveIntensity:0.6});
+    var body = new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.58,1.5,10), armor);
+    body.position.y = 1.25; grp.add(body);
+    var helm = new THREE.Mesh(new THREE.CylinderGeometry(0.30,0.34,0.55,10), armor);
+    helm.position.y = 2.28; grp.add(helm);
+    var plume = new THREE.Mesh(new THREE.ConeGeometry(0.16,0.7,8),
+      new THREE.MeshLambertMaterial({color:0x3550c8, emissive:0x3550c8, emissiveIntensity:0.7}));
+    plume.position.y = 2.85; grp.add(plume);
+    [-0.11,0.11].forEach(function(dx){
+      var eye = new THREE.Mesh(new THREE.SphereGeometry(0.045,8,8),
+        new THREE.MeshBasicMaterial({color:0x9fc0ff}));
+      eye.position.set(dx,2.32,0.30); grp.add(eye);
+    });
+    var cape = new THREE.Mesh(new THREE.BoxGeometry(0.85,1.7,0.08),
+      new THREE.MeshLambertMaterial({color:0x1a2140}));
+    cape.position.set(0,1.25,-0.42); cape.rotation.x = 0.12; grp.add(cape);
+    var armR = new THREE.Group(); armR.position.set(0.55,1.85,0);
+    var armRm = new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.11,0.95,8), armor);
+    armRm.position.y = -0.44; armR.add(armRm);
+    var sword = new THREE.Mesh(new THREE.BoxGeometry(0.07,1.5,0.16),
+      new THREE.MeshLambertMaterial({color:0xc9d6ff, emissive:0x6ea8ff, emissiveIntensity:0.55}));
+    sword.position.y = -1.45; armR.add(sword);
+    grp.add(armR); parts.armR = armR;
+    var armL = new THREE.Group(); armL.position.set(-0.55,1.85,0);
+    var armLm = new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.11,0.95,8), armor);
+    armLm.position.y = -0.44; armL.add(armLm); grp.add(armL); parts.armL = armL;
+  } else if(type === 'beast'){
+    var hide = new THREE.MeshLambertMaterial({color:0x4a2c22});
+    var body = new THREE.Mesh(new THREE.SphereGeometry(0.72,12,10), hide);
+    body.scale.set(1,1.25,0.9); body.position.y = 1.25; body.rotation.x = 0.35; grp.add(body);
+    var head = new THREE.Mesh(new THREE.SphereGeometry(0.42,12,10), hide);
+    head.position.set(0,2.05,0.35); grp.add(head);
+    [-0.3,0.3].forEach(function(dx){
+      var horn = new THREE.Mesh(new THREE.ConeGeometry(0.11,0.75,8),
+        new THREE.MeshLambertMaterial({color:0xd9c9a8}));
+      horn.position.set(dx,2.55,0.25); horn.rotation.z = dx>0 ? -0.5 : 0.5; grp.add(horn);
+      var eye = new THREE.Mesh(new THREE.SphereGeometry(0.06,8,8),
+        new THREE.MeshBasicMaterial({color:0xff4444}));
+      eye.position.set(dx*0.55,2.12,0.72); grp.add(eye);
+    });
+    var jaw = new THREE.Mesh(new THREE.BoxGeometry(0.5,0.18,0.55), hide);
+    jaw.position.set(0,1.78,0.62); grp.add(jaw);
+    [-0.62,0.62].forEach(function(dx){
+      var arm = new THREE.Group(); arm.position.set(dx,1.65,0.15);
+      var armM = new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.13,1.25,8), hide);
+      armM.position.y = -0.58; arm.add(armM);
+      for(var ci=-1;ci<=1;ci++){
+        var claw = new THREE.Mesh(new THREE.ConeGeometry(0.045,0.42,6),
+          new THREE.MeshLambertMaterial({color:0xe8e0cc}));
+        claw.position.set(ci*0.13,-1.32,0.06); claw.rotation.x = Math.PI; arm.add(claw);
+      }
+      grp.add(arm);
+      if(dx>0) parts.armR = arm; else parts.armL = arm;
+    });
+    [-0.3,0.3].forEach(function(dx){
+      var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.15,0.85,8), hide);
+      leg.position.set(dx,0.42,-0.1); grp.add(leg);
+    });
+  } else { // wraith
+    var robeMat = new THREE.MeshLambertMaterial({color:0xcfd8ff, transparent:true, opacity:0.42,
+      emissive:0x5a4ac8, emissiveIntensity:0.5});
+    var robe = new THREE.Mesh(new THREE.ConeGeometry(0.75,2.3,12), robeMat);
+    robe.position.y = 1.25; grp.add(robe);
+    var mask = new THREE.Mesh(new THREE.SphereGeometry(0.34,12,10),
+      new THREE.MeshLambertMaterial({color:0xf4f6ff, transparent:true, opacity:0.75}));
+    mask.position.y = 2.35; grp.add(mask);
+    [-0.12,0.12].forEach(function(dx){
+      var eye = new THREE.Mesh(new THREE.SphereGeometry(0.055,8,8),
+        new THREE.MeshBasicMaterial({color:0xb18cff}));
+      eye.position.set(dx,2.4,0.30); grp.add(eye);
+    });
+    [-0.55,0.55].forEach(function(dx){
+      var arm = new THREE.Group(); arm.position.set(dx,1.9,0);
+      var armM = new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.05,1.15,8), robeMat);
+      armM.position.y = -0.52; arm.add(armM); grp.add(arm);
+      if(dx>0) parts.armR = arm; else parts.armL = arm;
+    });
+    var glow = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0x8a6cff,transparent:true,opacity:0.4,depthWrite:false}));
+    glow.position.y = 1.6; glow.scale.set(4.2,4.2,1); grp.add(glow);
+  }
+  var aura = new THREE.PointLight(type==='beast'?0xff5533:(type==='wraith'?0x8a6cff:0x6ea8ff), 9, 10, 1.9);
+  aura.position.y = 2.0; grp.add(aura);
+  return parts;
+}
+
+// ---------- helpers ----------
+function dist2d(ax,az,bx,bz){ var dx=ax-bx, dz=az-bz; return Math.hypot(dx,dz); }
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function angleLerp(a,b,t){
+  var d = (b-a) % (Math.PI*2);
+  if(d > Math.PI) d -= Math.PI*2;
+  if(d < -Math.PI) d += Math.PI*2;
+  return a + d * Math.min(1,t);
+}
+function collide(px, pz, r){
+  for(var i=0;i<colliders.length;i++){
+    var c = colliders[i];
+    var nx = Math.max(c.minX, Math.min(px, c.maxX));
+    var nz = Math.max(c.minZ, Math.min(pz, c.maxZ));
+    var dx = px-nx, dz = pz-nz, d2 = dx*dx+dz*dz;
+    if(d2 < r*r){
+      if(d2 > 0.000001){
+        var d = Math.sqrt(d2);
+        px = nx + dx/d*r; pz = nz + dz/d*r;
+      } else {
+        px = c.maxX + r;
+      }
+    }
+  }
+  return [px,pz];
+}
+function pointBlocked(x,z,r){
+  for(var i=0;i<colliders.length;i++){
+    var c = colliders[i];
+    if(x > c.minX-r && x < c.maxX+r && z > c.minZ-r && z < c.maxZ+r) return true;
+  }
+  return false;
+}
+// segment vs AABB (slab test); only tall colliders block sight
+function losClear(x1,z1,x2,z2){
+  var dx = x2-x1, dz = z2-z1;
+  for(var i=0;i<colliders.length;i++){
+    var c = colliders[i];
+    if(c.h < 2.5) continue;
+    var tmin = 0, tmax = 1, t1, t2, tmp;
+    if(Math.abs(dx) < 1e-9){
+      if(x1 < c.minX || x1 > c.maxX) continue;
+    } else {
+      t1 = (c.minX-x1)/dx; t2 = (c.maxX-x1)/dx;
+      if(t1 > t2){ tmp=t1; t1=t2; t2=tmp; }
+      tmin = Math.max(tmin,t1); tmax = Math.min(tmax,t2);
+      if(tmin > tmax) continue;
+    }
+    if(Math.abs(dz) < 1e-9){
+      if(z1 < c.minZ || z1 > c.maxZ) continue;
+    } else {
+      t1 = (c.minZ-z1)/dz; t2 = (c.maxZ-z1)/dz;
+      if(t1 > t2){ tmp=t1; t1=t2; t2=tmp; }
+      tmin = Math.max(tmin,t1); tmax = Math.min(tmax,t2);
+      if(tmin > tmax) continue;
+    }
+    if(tmax > 0.02 && tmin < 0.98) return false;
+  }
+  return true;
+}
+// ---- grid pathfinding (1m cells over the 64x64 map) ----
+var GRID_N = 64, gridBlocked = null;
+function buildGrid(){
+  gridBlocked = new Uint8Array(GRID_N*GRID_N);
+  for(var j=0;j<GRID_N;j++) for(var i=0;i<GRID_N;i++){
+    var cx = -31.5+i, cz = -31.5+j;
+    gridBlocked[j*GRID_N+i] = pointBlocked(cx,cz,0.6) ? 1 : 0;
+  }
+}
+function cellOf(x,z){
+  var i = clamp(Math.floor(x+32),0,GRID_N-1);
+  var j = clamp(Math.floor(z+32),0,GRID_N-1);
+  return [i,j];
+}
+function nearestFreeCell(i,j){
+  if(!gridBlocked[j*GRID_N+i]) return [i,j];
+  for(var rad=1;rad<8;rad++){
+    for(var dj=-rad;dj<=rad;dj++) for(var di=-rad;di<=rad;di++){
+      var ni=i+di, nj=j+dj;
+      if(ni<0||nj<0||ni>=GRID_N||nj>=GRID_N) continue;
+      if(!gridBlocked[nj*GRID_N+ni]) return [ni,nj];
+    }
+  }
+  return [i,j];
+}
+function findPath(sx,sz,tx,tz){
+  if(!gridBlocked) buildGrid();
+  var s = nearestFreeCell.apply(null, cellOf(sx,sz));
+  var g = nearestFreeCell.apply(null, cellOf(tx,tz));
+  var start = s[1]*GRID_N+s[0], goal = g[1]*GRID_N+g[0];
+  if(start === goal) return [{x:tx,z:tz}];
+  var prev = new Int32Array(GRID_N*GRID_N).fill(-2);
+  prev[start] = -1;
+  var queue = [start], head = 0;
+  var dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  while(head < queue.length){
+    var cur = queue[head++];
+    if(cur === goal) break;
+    var ci = cur % GRID_N, cj = (cur/GRID_N)|0;
+    for(var d=0;d<8;d++){
+      var ni = ci+dirs[d][0], nj = cj+dirs[d][1];
+      if(ni<0||nj<0||ni>=GRID_N||nj>=GRID_N) continue;
+      var nIdx = nj*GRID_N+ni;
+      if(prev[nIdx] !== -2 || gridBlocked[nIdx]) continue;
+      if(d >= 4 && (gridBlocked[cj*GRID_N+ni] || gridBlocked[nj*GRID_N+ci])) continue; // no corner cutting
+      prev[nIdx] = cur;
+      queue.push(nIdx);
+    }
+  }
+  if(prev[goal] === -2) return null;
+  var cells = [];
+  var c = goal;
+  while(c !== -1){ cells.push(c); c = prev[c]; }
+  cells.reverse();
+  var pts = cells.map(function(idx){
+    return {x:-31.5+(idx%GRID_N), z:-31.5+((idx/GRID_N)|0)};
+  });
+  pts.push({x:tx,z:tz});
+  return pts;
+}
+function segmentFree(x1,z1,x2,z2,r){
+  var d = dist2d(x1,z1,x2,z2);
+  var steps = Math.max(1, Math.ceil(d/0.5));
+  for(var i=1;i<steps;i++){
+    var t = i/steps;
+    if(pointBlocked(x1+(x2-x1)*t, z1+(z2-z1)*t, r)) return false;
+  }
+  return true;
+}
+// steer entity toward target, pathfinding around walls.
+// e needs {x,z,yaw,r}; returns distance remaining.
+function moveToward(e, tx, tz, speed, dt){
+  var d = dist2d(e.x,e.z,tx,tz);
+  if(d < 0.05 || speed <= 0){ e.moving = false; return d; }
+  var wx = tx, wz = tz;
+  if(!segmentFree(e.x,e.z,tx,tz,e.r*0.85)){
+    e.pathT = (e.pathT||0) - dt;
+    var needPath = !e.path || e.pathIdx >= e.path.length ||
+      dist2d(tx,tz,e.pathTx||0,e.pathTz||0) > 3 || e.pathT <= 0;
+    if(needPath){
+      e.path = findPath(e.x,e.z,tx,tz);
+      e.pathIdx = 0;
+      e.pathTx = tx; e.pathTz = tz;
+      e.pathT = 2.5;
+    }
+    if(e.path && e.path.length){
+      while(e.pathIdx < e.path.length-1 &&
+            dist2d(e.x,e.z,e.path[e.pathIdx].x,e.path[e.pathIdx].z) < 0.8) e.pathIdx++;
+      // skip ahead over visible waypoints
+      while(e.pathIdx < e.path.length-1 &&
+            segmentFree(e.x,e.z,e.path[e.pathIdx+1].x,e.path[e.pathIdx+1].z,e.r*0.85)) e.pathIdx++;
+      wx = e.path[e.pathIdx].x; wz = e.path[e.pathIdx].z;
+    }
+  } else {
+    e.path = null;
+  }
+  var ang = Math.atan2(wx-e.x, wz-e.z);
+  var step = Math.min(dist2d(e.x,e.z,wx,wz), speed*dt);
+  if(step < 0.001) step = Math.min(d, speed*dt);
+  var np = collide(e.x + Math.sin(ang)*step, e.z + Math.cos(ang)*step, e.r);
+  var moved = Math.hypot(np[0]-e.x, np[1]-e.z);
+  e.x = np[0]; e.z = np[1];
+  e.yaw = angleLerp(e.yaw, ang, dt*7);
+  e.moving = moved > speed*dt*0.25;
+  if(moved < speed*dt*0.3){
+    e.stuckT = (e.stuckT||0) + dt;
+    if(e.stuckT > 0.9){ e.stuckT = 0; e.path = null; e.pathT = 0; }
+  } else {
+    e.stuckT = 0;
+  }
+  return dist2d(e.x,e.z,tx,tz);
+}
+
+// ---------- input (from prototype, + ability) ----------
+var keys = {};
+var started = false, ended = false, startTime = 0;
+var unsealHeld = false, dashHeld = false;
 addEventListener('keydown', function(e){
   keys[e.code] = true;
   if(e.code === 'KeyE') unsealHeld = true;
   if(e.code === 'Space'){ e.preventDefault(); if(!e.repeat) pressTiming(); }
+  if(e.code === 'KeyF' && !e.repeat) useAbility();
 });
 addEventListener('keyup', function(e){
   keys[e.code] = false;
   if(e.code === 'KeyE') unsealHeld = false;
 });
-// pointer-lock look: cursor fully hidden, mouse move = look.
-// Falls back to drag look when pointer lock is unavailable.
 var dragging = false, dragLX = 0, dragLY = 0;
-var fallbackLook = false; // cursor hidden + mouse-move look, when pointer lock is unavailable
+var fallbackLook = false;
 function lockPointer(){
   if(isTouch) return;
-  fallbackLook = true; // until lock confirms, hide cursor and look by movement
+  fallbackLook = true;
   setCursorVisible(false);
   try {
     var p = renderer.domElement.requestPointerLock();
-    if(p && p.catch) p.catch(function(){ /* keep fallbackLook */ });
-  } catch(e){ /* keep fallbackLook */ }
+    if(p && p.catch) p.catch(function(){});
+  } catch(e){}
 }
 renderer.domElement.addEventListener('click', function(){
-  if(started && !cleared && document.pointerLockElement !== renderer.domElement) lockPointer();
+  if(started && !ended && document.pointerLockElement !== renderer.domElement) lockPointer();
 });
 document.addEventListener('pointerlockchange', function(){
   if(document.pointerLockElement === renderer.domElement){
     fallbackLook = false;
     setCursorVisible(false);
-  } else if(started && !cleared){
+  } else if(started && !ended){
     fallbackLook = true;
     setCursorVisible(false);
   }
@@ -287,11 +659,11 @@ function setCursorVisible(v){
   document.documentElement.classList.toggle('nocursor', !v);
 }
 function pokeCursor(){
-  if(!started || cleared){ setCursorVisible(true); return; }
+  if(!started || ended){ setCursorVisible(true); return; }
   setCursorVisible(true);
   clearTimeout(cursorTimer);
   cursorTimer = setTimeout(function(){
-    if(started && !cleared) setCursorVisible(false);
+    if(started && !ended) setCursorVisible(false);
   }, 1800);
 }
 renderer.domElement.addEventListener('mousedown', function(e){
@@ -299,7 +671,7 @@ renderer.domElement.addEventListener('mousedown', function(e){
   dragging = true; dragLX = e.clientX; dragLY = e.clientY;
 });
 addEventListener('mousemove', function(e){
-  if(document.pointerLockElement === renderer.domElement || (fallbackLook && started && !cleared)){
+  if(document.pointerLockElement === renderer.domElement || (fallbackLook && started && !ended)){
     player.yaw -= (e.movementX || 0) * 0.0022;
     player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - (e.movementY || 0) * 0.0022));
   } else if(dragging){
@@ -329,7 +701,9 @@ bindHold('dashBtn', function(){ dashHeld = true; }, function(){ dashHeld = false
 document.getElementById('timingBtn').addEventListener('touchstart', function(e){
   e.preventDefault(); pressTiming();
 }, {passive:false});
-
+document.getElementById('abilityBtn').addEventListener('touchstart', function(e){
+  e.preventDefault(); useAbility();
+}, {passive:false});
 renderer.domElement.addEventListener('touchstart', function(e){
   for(var i=0;i<e.changedTouches.length;i++){
     var t = e.changedTouches[i];
@@ -377,8 +751,10 @@ renderer.domElement.addEventListener('touchend', touchEnd);
 renderer.domElement.addEventListener('touchcancel', touchEnd);
 
 // ---------- game state ----------
-var NEED = 5, unsealedCount = 0, gateOpen = false;
-var nearStone = null, unsealing = null;
+var NEED = CFG.needStones, unsealedCount = 0, gateOpen = false;
+var survivors = [], killer = null, player = null;
+var traps = [];
+var selectedRole = ROLES[0], selectedKiller = KILLERS[0];
 var sc = {active:false, angle:0, speed:0, zoneStart:0, nextIn:3};
 var toastEl = document.getElementById('toast'), toastTimer = null;
 function toast(msg, color){
@@ -386,35 +762,180 @@ function toast(msg, color){
   toastEl.style.color = color || '#fff';
   toastEl.style.opacity = 1;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(function(){ toastEl.style.opacity = 0; }, 2200);
+  toastTimer = setTimeout(function(){ toastEl.style.opacity = 0; }, 2400);
 }
 function fmtTime(ms){
   var s = Math.floor(ms/1000);
   return ('0'+Math.floor(s/60)).slice(-2) + ':' + ('0'+(s%60)).slice(-2);
 }
+function roleById(id){ for(var i=0;i<ROLES.length;i++) if(ROLES[i].id===id) return ROLES[i]; return ROLES[0]; }
+function mikoAlive(){
+  return survivors.some(function(s){ return s.role.id==='miko' && (s.state==='normal'||s.state==='injured'); });
+}
+function unsealMult(s){
+  var m = 1;
+  if(s.role.id==='mage') m *= 1.4;
+  if(mikoAlive()) m *= 1.1;
+  if(!s.isPlayer) m *= CFG.cpuUnsealMult;
+  return m;
+}
+function speedMult(s){
+  var m = 1;
+  if(s.state==='injured') m *= CFG.injuredMult;
+  if(s.role.id==='scout') m *= 1.1;
+  if(s.hasteT > 0) m *= CFG.hasteMult;
+  if(s.cursed) m *= CFG.curseMult;
+  return m;
+}
+function isActive(s){ return s.state==='normal' || s.state==='injured'; }
 
-function pressTiming(){
-  if(!started || cleared || !sc.active || !unsealing) return;
-  var a = ((sc.angle % 360) + 360) % 360;
-  var zs = sc.zoneStart, ze = zs + 54;           // yellow zone: 54deg
-  var gs = zs, ge = zs + 18;                     // great zone: first 18deg
-  function inZone(s,e){ return a >= s && a <= e; }
-  if(inZone(gs,ge)){
-    unsealing.progress = Math.min(100, unsealing.progress + 6);
-    toast('大成功！封印が大きく緩んだ', '#7CFC9A');
-  } else if(inZone(zs,ze)){
-    unsealing.progress = Math.min(100, unsealing.progress + 2.5);
-    toast('成功', '#ffd166');
+// ---------- selection UI ----------
+(function buildSelect(){
+  var rg = document.getElementById('roleGrid');
+  ROLES.forEach(function(r){
+    var b = document.createElement('button');
+    b.className = 'selBtn' + (r===selectedRole ? ' sel' : '');
+    b.innerHTML = r.name + '<small>' + r.desc + '</small>';
+    b.addEventListener('click', function(){
+      selectedRole = r;
+      Array.prototype.forEach.call(rg.children, function(c){ c.classList.remove('sel'); });
+      b.classList.add('sel');
+    });
+    rg.appendChild(b);
+  });
+  var kg = document.getElementById('killerGrid');
+  KILLERS.forEach(function(k){
+    var b = document.createElement('button');
+    b.className = 'selBtn' + (k===selectedKiller ? ' sel' : '');
+    b.innerHTML = k.name + '<small>' + k.desc + '</small>';
+    b.addEventListener('click', function(){
+      selectedKiller = k;
+      Array.prototype.forEach.call(kg.children, function(c){ c.classList.remove('sel'); });
+      b.classList.add('sel');
+    });
+    kg.appendChild(b);
+  });
+})();
+
+// ---------- match setup ----------
+function makeSurvivor(name, role, isPlayer, x, z){
+  var mesh = survivorMesh(role);
+  mesh.grp.position.set(x,0,z);
+  scene.add(mesh.grp);
+  var label = null;
+  if(!isPlayer){
+    label = makeLabel(name + '（' + role.name + '）', '#ffffff');
+    label.position.y = 2.45;
+    mesh.grp.add(label);
   } else {
-    unsealing.progress = Math.max(0, unsealing.progress - 7);
-    toast('失敗…封印が反発した', '#ff8a8a');
+    mesh.grp.visible = false; // first person: own body hidden
   }
-  sc.active = false;
-  sc.nextIn = 3.5 + Math.random()*3.5;
-  document.getElementById('skillCheck').style.display = 'none';
+  return {
+    name:name, role:role, isPlayer:!!isPlayer,
+    x:x, z:z, yaw:0, pitch:0, r:0.55,
+    state:'normal', capturedCount:0, rescueTimer:0,
+    rescueProgress:0, healProgress:0,
+    hasteT:0, immuneT:0, cursed:false,
+    stamina:CFG.staminaMax, staminaDelay:0, exhausted:false,
+    abilityCd:0, trapCd:0,
+    mesh:mesh, label:label, walkPhase:Math.random()*10, moving:false,
+    ai:{mode:'idle', tx:x, tz:z, thinkT:Math.random()*0.4, stone:null, target:null, fleeT:0, repathT:0}
+  };
+}
+function setupMatch(){
+  var names = CPU_NAMES.slice();
+  for(var i=names.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var tmp=names[i]; names[i]=names[j]; names[j]=tmp; }
+  var cpuRoles = ROLES.filter(function(r){ return r!==selectedRole; });
+  for(var i2=cpuRoles.length-1;i2>0;i2--){ var j2=Math.floor(Math.random()*(i2+1)); var t2=cpuRoles[i2]; cpuRoles[i2]=cpuRoles[j2]; cpuRoles[j2]=t2; }
+  player = makeSurvivor('あなた', selectedRole, true, 0, 28);
+  survivors = [player];
+  var spawns = [[-12,26],[12,26],[5,20]];
+  for(var k=0;k<3;k++){
+    survivors.push(makeSurvivor(names[k], cpuRoles[k], false, spawns[k][0], spawns[k][1]));
+  }
+  var km = killerMesh(selectedKiller.id);
+  km.grp.position.set(6,0,-22);
+  scene.add(km.grp);
+  var klabel = makeLabel(selectedKiller.name, '#ff9a9a');
+  klabel.position.y = 3.3;
+  km.grp.add(klabel);
+  killer = {
+    type:selectedKiller.id, def:selectedKiller, name:selectedKiller.name,
+    x:6, z:-22, yaw:0, r:0.65, mesh:km, moving:false, walkPhase:0,
+    mode:'patrol', target:null, lastSeenX:0, lastSeenZ:0, loseT:0,
+    patrolX:0, patrolZ:-14, waitT:0, investigate:null,
+    atkPhase:'none', atkT:0, atkCd:0, stunT:0, teleportCd:6, flashT:0
+  };
+  buildPartyHud();
+}
+function buildPartyHud(){
+  var hud = document.getElementById('partyHud');
+  hud.innerHTML = '';
+  survivors.forEach(function(s){
+    var row = document.createElement('div');
+    row.className = 'partyRow';
+    row.id = 'party-' + s.name;
+    hud.appendChild(row);
+    s.hudRow = row;
+  });
+  hud.style.display = 'flex';
 }
 
-function completeStone(st){
+// ---------- status changes ----------
+function captureSurvivor(s){
+  s.state = 'captured';
+  s.rescueProgress = 0;
+  s.rescueTimer = s.capturedCount === 0 ? CFG.captureTimer1 : CFG.captureTimer2;
+  s.capturedCount++;
+  s.ai.mode = 'captured';
+  if(s.isPlayer) toast('捕まった！仲間の救出を待とう', '#ff7b7b');
+  else toast(s.name + '（' + s.role.name + '）が捕まった！', '#ff7b7b');
+}
+function hitSurvivor(s){
+  if(!isActive(s) || s.immuneT > 0) return false;
+  if(s.state === 'normal'){
+    s.state = 'injured';
+    s.healProgress = 0;
+    s.hasteT = CFG.hasteTime;
+    if(s.isPlayer) toast('攻撃を受けた！負傷した', '#ffb35c');
+    return 'injured';
+  } else {
+    captureSurvivor(s);
+    return 'captured';
+  }
+}
+function rescueSurvivor(s){
+  s.state = 'injured';
+  s.healProgress = 0;
+  s.rescueProgress = 0;
+  s.immuneT = CFG.immuneTime;
+  s.hasteT = CFG.hasteTime;
+  s.ai.mode = 'idle'; s.ai.thinkT = 0;
+  toast(s.isPlayer ? '救出された！逃げよう' : s.name + ' を救出した！', '#9fe8a8');
+}
+function killSurvivor(s){
+  s.state = 'dead';
+  s.ai.mode = 'dead';
+  toast(s.isPlayer ? '脱落してしまった…' : s.name + '（' + s.role.name + '）が脱落した', '#8a93ad');
+  if(s.isPlayer) endMatch(false, 'あなたは脱落した');
+  checkAllResolved();
+}
+function escapeSurvivor(s){
+  s.state = 'escaped';
+  s.ai.mode = 'escaped';
+  s.mesh.grp.visible = false;
+  toast(s.isPlayer ? '脱出成功！' : s.name + '（' + s.role.name + '）が脱出した！', '#ffd98a');
+  if(s.isPlayer) endMatch(true, '脱出成功！');
+  checkAllResolved();
+}
+function checkAllResolved(){
+  if(ended) return;
+  var allDone = survivors.every(function(s){ return s.state==='dead' || s.state==='escaped'; });
+  if(allDone){
+    endMatch(player.state==='escaped', player.state==='escaped' ? '脱出成功！' : '全員脱落…');
+  }
+}
+function completeStone(st, byPlayer){
   st.done = true; st.progress = 100;
   st.monolith.material.emissive.setHex(0x8a5cf6);
   st.monolith.material.emissiveIntensity = 0.35;
@@ -431,9 +952,463 @@ function completeStone(st){
   } else {
     toast('封印石を解いた！（' + unsealedCount + ' / ' + NEED + '）', '#b18cff');
   }
+  survivors.forEach(function(s){ if(s.ai.stone === st){ s.ai.stone = null; s.ai.thinkT = 0; } });
 }
 
+// ---------- abilities ----------
+function placeTrap(s){
+  if(s.trapCd > 0) return false;
+  var mine = traps.filter(function(t){ return t.owner === s; });
+  if(mine.length >= CFG.trapMax){
+    var old = mine[0];
+    scene.remove(old.mesh);
+    traps.splice(traps.indexOf(old),1);
+  }
+  var m = new THREE.Group();
+  var base = new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.65,0.12,10),
+    new THREE.MeshLambertMaterial({color:0x5a4632}));
+  base.position.y = 0.06; m.add(base);
+  var teeth = new THREE.Mesh(new THREE.TorusGeometry(0.45,0.07,6,14),
+    new THREE.MeshLambertMaterial({color:0xb8c2e0, emissive:0xffb35c, emissiveIntensity:0.35}));
+  teeth.rotation.x = Math.PI/2; teeth.position.y = 0.16; m.add(teeth);
+  m.position.set(s.x, 0, s.z);
+  scene.add(m);
+  traps.push({x:s.x, z:s.z, mesh:m, owner:s});
+  s.trapCd = CFG.trapCd;
+  return true;
+}
+function tryBlind(s){
+  if(s.abilityCd > 0) return false;
+  var d = dist2d(s.x,s.z,killer.x,killer.z);
+  if(d > CFG.blindRange) return false;
+  var fx = Math.sin(killer.yaw), fz = Math.cos(killer.yaw);
+  var tx = (s.x-killer.x)/Math.max(d,0.01), tz = (s.z-killer.z)/Math.max(d,0.01);
+  if(fx*tx + fz*tz < 0.45) return false;
+  if(!losClear(s.x,s.z,killer.x,killer.z)) return false;
+  killer.stunT = Math.max(killer.stunT, CFG.blindStun);
+  killer.mode = 'stun';
+  s.abilityCd = CFG.blindCd;
+  toast('目くらまし成功！キラーが止まった', '#a8e063');
+  return true;
+}
+function useAbility(){
+  if(!started || ended || !isActive(player)) return;
+  if(player.role.id === 'decoy'){
+    if(placeTrap(player)) toast('足止め罠を置いた', '#ffb35c');
+    else toast('罠はまだ置けない（残り' + Math.ceil(player.trapCd) + '秒）', '#ffb35c');
+  } else if(player.role.id === 'hunter'){
+    if(player.abilityCd > 0) toast('目くらましはクールダウン中（残り' + Math.ceil(player.abilityCd) + '秒）', '#a8e063');
+    else if(!tryBlind(player)) toast('目くらまし失敗（キラーがこちらを見ていない/遠い）', '#a8e063');
+  }
+}
+
+// ---------- killer AI ----------
+function detectRadiusFor(s){
+  var r = killer.def.detect;
+  if(s.role.id === 'thief') r *= 0.5;
+  if(s.role.id === 'decoy') r *= 1.5;
+  return r;
+}
+function killerCanSee(s){
+  if(!isActive(s)) return false;
+  var d = dist2d(killer.x,killer.z,s.x,s.z);
+  var nearR = 8 * (s.role.id==='thief' ? 0.5 : 1);
+  if(d < nearR) return true;
+  if(d > detectRadiusFor(s)) return false;
+  return losClear(killer.x,killer.z,s.x,s.z);
+}
+function pickPatrolPoint(){
+  var open = stones.filter(function(st){ return !st.done; });
+  var tx, tz;
+  var captured = survivors.filter(function(s){ return s.state==='captured'; });
+  if(captured.length && Math.random() < 0.35){
+    var c = captured[0];
+    var ang = Math.random()*Math.PI*2;
+    tx = c.x + Math.sin(ang)*8; tz = c.z + Math.cos(ang)*8;
+  } else if(open.length){
+    // prefer stones with progress sometimes (someone may be there)
+    var withProg = open.filter(function(st){ return st.progress > 5; });
+    var st = (withProg.length && Math.random() < 0.5)
+      ? withProg[Math.floor(Math.random()*withProg.length)]
+      : open[Math.floor(Math.random()*open.length)];
+    var ang2 = Math.random()*Math.PI*2;
+    tx = st.x + Math.sin(ang2)*3.6; tz = st.z + Math.cos(ang2)*3.6;
+  } else {
+    tx = gatePos.x + (Math.random()*16-8); tz = gatePos.z + 8 + Math.random()*6;
+  }
+  killer.patrolX = clamp(tx,-29,29);
+  killer.patrolZ = clamp(tz,-29,29);
+}
+function updateKiller(dt){
+  var k = killer;
+  k.atkCd = Math.max(0, k.atkCd - dt);
+  k.teleportCd = Math.max(0, k.teleportCd - dt);
+  k.flashT = Math.max(0, k.flashT - dt);
+
+  // traps
+  for(var ti=traps.length-1; ti>=0; ti--){
+    var tr = traps[ti];
+    if(dist2d(k.x,k.z,tr.x,tr.z) < 1.35 && k.stunT <= 0){
+      k.stunT = CFG.trapStun;
+      k.mode = 'stun';
+      scene.remove(tr.mesh);
+      traps.splice(ti,1);
+      toast('罠にかかった！キラーが止まった', '#ffb35c');
+    }
+  }
+  if(k.stunT > 0){
+    k.stunT -= dt;
+    k.moving = false;
+    if(k.stunT <= 0){ k.mode = 'patrol'; k.target = null; pickPatrolPoint(); }
+    return;
+  }
+  if(k.target && !isActive(k.target)){
+    k.target = null;
+    if(k.mode === 'chase'){ k.mode = 'patrol'; pickPatrolPoint(); }
+  }
+
+  // target acquisition
+  var seen = survivors.filter(function(s){ return killerCanSee(s); });
+  if(seen.length){
+    seen.sort(function(a,b){
+      var da = dist2d(k.x,k.z,a.x,a.z), db = dist2d(k.x,k.z,b.x,b.z);
+      if(a.role.id==='decoy') da *= 0.55;
+      if(b.role.id==='decoy') db *= 0.55;
+      return da-db;
+    });
+    var cand = seen[0];
+    if(!k.target || !isActive(k.target) || dist2d(k.x,k.z,k.target.x,k.target.z) > 7 || cand === k.target){
+      k.target = cand;
+    }
+    k.mode = 'chase';
+    k.lastSeenX = k.target.x; k.lastSeenZ = k.target.z;
+    k.loseT = 0;
+  }
+
+  var speed = k.def.speed;
+  if(k.mode === 'chase' && k.target && isActive(k.target)){
+    var t = k.target;
+    var d = dist2d(k.x,k.z,t.x,t.z);
+    if(!killerCanSee(t)){
+      k.loseT += dt;
+      if(k.loseT > 4.5 || d > 34){
+        k.mode = 'patrol'; k.target = null; pickPatrolPoint();
+      }
+    } else {
+      k.lastSeenX = t.x; k.lastSeenZ = t.z; k.loseT = 0;
+    }
+    if(k.mode === 'chase'){
+      // knight teleport
+      if(k.type==='knight' && d > CFG.teleportDist && k.teleportCd <= 0 && k.atkPhase==='none'){
+        var bx = t.x - Math.sin(t.yaw)*4.5, bz = t.z - Math.cos(t.yaw)*4.5;
+        if(t.isPlayer){ bx = t.x + Math.sin(player.yaw)*4.5; bz = t.z + Math.cos(player.yaw)*4.5; }
+        var np = collide(clamp(bx,-29,29), clamp(bz,-29,29), k.r);
+        k.x = np[0]; k.z = np[1];
+        k.yaw = Math.atan2(t.x-k.x, t.z-k.z);
+        k.teleportCd = CFG.teleportCd;
+        k.flashT = 0.6;
+        k.atkCd = Math.max(k.atkCd, 0.55);
+        toast('亡霊の騎士が瞬間移動した！', '#9fc0ff');
+        d = dist2d(k.x,k.z,t.x,t.z);
+      }
+      // attack
+      if(k.atkPhase === 'none' && d < CFG.atkRange && k.atkCd <= 0 && t.immuneT <= 0 &&
+         losClear(k.x,k.z,t.x,t.z)){
+        k.atkPhase = 'windup'; k.atkT = CFG.atkWindup;
+      }
+      if(k.atkPhase === 'windup'){
+        k.atkT -= dt;
+        k.yaw = angleLerp(k.yaw, Math.atan2(t.x-k.x, t.z-k.z), dt*6);
+        moveToward(k, t.x, t.z, speed*0.35, dt);
+        if(k.atkT <= 0){
+          var dNow = dist2d(k.x,k.z,t.x,t.z);
+          var angTo = Math.atan2(t.x-k.x, t.z-k.z);
+          var angDiff = Math.abs(((angTo - k.yaw + Math.PI*3) % (Math.PI*2)) - Math.PI);
+          var result = null;
+          if(dNow < CFG.atkHitRange && angDiff < 1.25) result = hitSurvivor(t);
+          k.atkPhase = 'recover';
+          k.atkT = result === 'captured' ? CFG.atkRecoverCapture
+                 : result === 'injured' ? CFG.atkRecoverHit : CFG.atkRecoverMiss;
+          if(!result && t.isPlayer) toast('キラーの攻撃をかわした！', '#9fe8a8');
+        }
+      } else if(k.atkPhase === 'recover'){
+        k.atkT -= dt;
+        k.moving = false;
+        if(k.atkT <= 0){ k.atkPhase = 'none'; k.atkCd = 0.35; }
+      } else {
+        moveToward(k, k.lastSeenX, k.lastSeenZ, speed, dt);
+      }
+      return;
+    }
+  }
+
+  // patrol / investigate
+  if(k.atkPhase !== 'none'){
+    k.atkT -= dt;
+    if(k.atkT <= 0){ k.atkPhase = 'none'; k.atkCd = 0.35; }
+    k.moving = false;
+    return;
+  }
+  var destX = k.investigate ? k.investigate.x : k.patrolX;
+  var destZ = k.investigate ? k.investigate.z : k.patrolZ;
+  var remain = moveToward(k, destX, destZ, speed*0.82, dt);
+  if(remain < 1.2){
+    k.waitT += dt;
+    k.yaw += Math.sin(performance.now()/700) * dt * 1.4;
+    k.moving = false;
+    if(k.waitT > 1.6){
+      k.waitT = 0;
+      k.investigate = null;
+      pickPatrolPoint();
+    }
+  } else {
+    k.waitT = 0;
+  }
+}
+
+// ---------- survivor CPU AI ----------
+function designatedRescuer(captured){
+  var best = null, bestD = 1e9;
+  survivors.forEach(function(s){
+    if(s.isPlayer || !isActive(s)) return;
+    if(s.ai.rescueFor && s.ai.rescueFor !== captured && s.ai.rescueFor.state === 'captured') return;
+    if(killer.target === s && killer.mode === 'chase') return;
+    var d = dist2d(s.x,s.z,captured.x,captured.z);
+    if(d < bestD){ bestD = d; best = s; }
+  });
+  return best;
+}
+function chooseStone(s){
+  var best = null, bestScore = 1e9;
+  stones.forEach(function(st){
+    if(st.done) return;
+    var assigned = survivors.filter(function(o){ return o!==s && o.ai.stone===st && isActive(o); }).length;
+    var score = dist2d(s.x,s.z,st.x,st.z) + assigned*20 - st.progress*0.15;
+    if(score < bestScore){ bestScore = score; best = st; }
+  });
+  return best;
+}
+function cpuThink(s){
+  var ai = s.ai;
+  var dKiller = dist2d(s.x,s.z,killer.x,killer.z);
+  var chased = killer.target === s && killer.mode === 'chase';
+  ai.rescueFor = null;
+
+  if(chased || dKiller < 14){
+    ai.mode = 'flee'; ai.fleeT = 1.2; return;
+  }
+  // rescue duty
+  var capturedList = survivors.filter(function(o){ return o.state==='captured'; });
+  for(var i=0;i<capturedList.length;i++){
+    if(designatedRescuer(capturedList[i]) === s){
+      ai.mode = 'rescue'; ai.target = capturedList[i]; ai.rescueFor = capturedList[i];
+      return;
+    }
+  }
+  // heal duty: healer goes to injured ally
+  if(s.role.id === 'healer' && s.state === 'normal'){
+    var injured = survivors.filter(function(o){ return o!==s && o.state==='injured'; });
+    if(injured.length){
+      injured.sort(function(a,b){ return dist2d(s.x,s.z,a.x,a.z)-dist2d(s.x,s.z,b.x,b.z); });
+      if(dist2d(s.x,s.z,injured[0].x,injured[0].z) < 20){
+        ai.mode = 'heal'; ai.target = injured[0]; return;
+      }
+    }
+  }
+  // injured: seek healer
+  if(s.state === 'injured'){
+    var healer = survivors.filter(function(o){ return o!==s && o.role.id==='healer' && isActive(o); })[0];
+    if(healer){ ai.mode = 'seekHeal'; ai.target = healer; return; }
+  }
+  if(gateOpen){
+    ai.mode = 'gate'; return;
+  }
+  if(!ai.stone || ai.stone.done) ai.stone = chooseStone(s);
+  ai.mode = ai.stone ? 'stone' : 'idle';
+}
+function updateSurvivorCPU(s, dt){
+  var ai = s.ai;
+  if(!isActive(s)){ s.moving = false; return; }
+  ai.thinkT -= dt;
+  var dKiller = dist2d(s.x,s.z,killer.x,killer.z);
+  var chased = killer.target === s && killer.mode === 'chase';
+  if((chased || dKiller < 11) && ai.mode !== 'flee'){
+    ai.mode = 'flee'; ai.fleeT = 1.2;
+  }
+  if(ai.thinkT <= 0 && ai.mode !== 'flee'){
+    ai.thinkT = 0.4;
+    cpuThink(s);
+  }
+  var walk = CFG.walkSpeed * speedMult(s);
+  var flee = CFG.cpuFleeSpeed * speedMult(s);
+  s.unsealingStone = null;
+  s.interacting = null;
+
+  if(ai.mode === 'flee'){
+    ai.fleeT -= dt;
+    ai.repathT -= dt;
+    if(ai.repathT <= 0){
+      ai.repathT = 0.5;
+      var ang = Math.atan2(s.x-killer.x, s.z-killer.z) + (Math.random()*0.9-0.45);
+      ai.tx = clamp(s.x + Math.sin(ang)*15, -29, 29);
+      ai.tz = clamp(s.z + Math.cos(ang)*15, -29, 29);
+    }
+    // hunter blind while fleeing
+    if(s.role.id==='hunter' && s.abilityCd<=0 && dKiller < 8) tryBlind(s);
+    moveToward(s, ai.tx, ai.tz, flee, dt);
+    if(ai.fleeT <= 0 && dKiller > 17 && !chased){ ai.mode = 'idle'; ai.thinkT = 0; }
+    return;
+  }
+  if(ai.mode === 'rescue' && ai.target && ai.target.state === 'captured'){
+    var cap = ai.target;
+    var dCap = dist2d(s.x,s.z,cap.x,cap.z);
+    var kNearCap = dist2d(killer.x,killer.z,cap.x,cap.z) < 9 && killer.mode !== 'stun';
+    if(kNearCap && cap.rescueTimer > 14 && dCap > 11){
+      // hover at safe distance until killer leaves
+      var ang2 = Math.atan2(s.x-cap.x, s.z-cap.z);
+      moveToward(s, cap.x + Math.sin(ang2)*12, cap.z + Math.cos(ang2)*12, walk, dt);
+      return;
+    }
+    if(dCap > 2.3){
+      moveToward(s, cap.x, cap.z, flee*0.92, dt);
+    } else {
+      s.moving = false;
+      s.yaw = angleLerp(s.yaw, Math.atan2(cap.x-s.x, cap.z-s.z), dt*6);
+      s.interacting = {kind:'rescue', target:cap};
+    }
+    return;
+  }
+  if(ai.mode === 'heal' && ai.target && ai.target.state === 'injured'){
+    var dH = dist2d(s.x,s.z,ai.target.x,ai.target.z);
+    if(dH > 2.3) moveToward(s, ai.target.x, ai.target.z, walk, dt);
+    else {
+      s.moving = false;
+      s.yaw = angleLerp(s.yaw, Math.atan2(ai.target.x-s.x, ai.target.z-s.z), dt*6);
+      s.interacting = {kind:'heal', target:ai.target};
+    }
+    return;
+  }
+  if(ai.mode === 'seekHeal' && ai.target && isActive(ai.target)){
+    var dS = dist2d(s.x,s.z,ai.target.x,ai.target.z);
+    if(dS > 2.6) moveToward(s, ai.target.x, ai.target.z, walk, dt);
+    else s.moving = false;
+    if(s.state !== 'injured'){ ai.mode = 'idle'; ai.thinkT = 0; }
+    return;
+  }
+  if(ai.mode === 'gate'){
+    var remain = moveToward(s, gatePos.x, gatePos.z+1, flee*0.95, dt);
+    if(Math.abs(s.x-gatePos.x) < 2.0 && s.z < gatePos.z + 1.6) escapeSurvivor(s);
+    return;
+  }
+  if(ai.mode === 'stone' && ai.stone && !ai.stone.done){
+    var st = ai.stone;
+    var slotAng = s.name.length * 1.7 + survivors.indexOf(s) * 1.57;
+    var sx = st.x + Math.sin(slotAng)*2.5, sz = st.z + Math.cos(slotAng)*2.5;
+    var dSt = dist2d(s.x,s.z,st.x,st.z);
+    if(dSt > 3.1){
+      moveToward(s, sx, sz, walk, dt);
+    } else {
+      s.moving = false;
+      s.yaw = angleLerp(s.yaw, Math.atan2(st.x-s.x, st.z-s.z), dt*6);
+      s.unsealingStone = st;
+      // decoy places trap near stone sometimes
+      if(s.role.id==='decoy' && s.trapCd<=0 && Math.random() < dt*0.05) placeTrap(s);
+    }
+    return;
+  }
+  s.moving = false;
+}
+
+// ---------- player interaction ----------
+function playerInteractTarget(){
+  if(!player || !isActive(player)) return null;
+  var i, s, best = null, bestD = 2.9;
+  for(i=0;i<survivors.length;i++){
+    s = survivors[i];
+    if(s===player || s.state!=='captured') continue;
+    var d = dist2d(player.x,player.z,s.x,s.z);
+    if(d < bestD){ bestD = d; best = s; }
+  }
+  if(best) return {kind:'rescue', target:best};
+  best = null; bestD = 2.9;
+  for(i=0;i<survivors.length;i++){
+    s = survivors[i];
+    if(s===player || s.state!=='injured') continue;
+    var d2 = dist2d(player.x,player.z,s.x,s.z);
+    if(d2 < bestD){ bestD = d2; best = s; }
+  }
+  if(best) return {kind:'heal', target:best};
+  var bestSt = null; bestD = 3.4;
+  stones.forEach(function(st){
+    if(st.done) return;
+    var d3 = dist2d(player.x,player.z,st.x,st.z);
+    if(d3 < bestD){ bestD = d3; bestSt = st; }
+  });
+  if(bestSt) return {kind:'unseal', target:bestSt};
+  return null;
+}
+var playerUnsealing = null;
+function pressTiming(){
+  if(!started || ended || !sc.active || !playerUnsealing) return;
+  var a = ((sc.angle % 360) + 360) % 360;
+  var zs = sc.zoneStart, ze = zs + 54;
+  var gs = zs, ge = zs + 18;
+  if(a >= gs && a <= ge){
+    playerUnsealing.progress = Math.min(100, playerUnsealing.progress + 6);
+    toast('大成功！封印が大きく緩んだ', '#7CFC9A');
+  } else if(a >= zs && a <= ze){
+    playerUnsealing.progress = Math.min(100, playerUnsealing.progress + 2.5);
+    toast('成功', '#ffd166');
+  } else {
+    skillFail(playerUnsealing);
+  }
+  sc.active = false;
+  sc.nextIn = 3.5 + Math.random()*3.5;
+  document.getElementById('skillCheck').style.display = 'none';
+}
+function skillFail(st){
+  if(player.role.id === 'smith'){
+    toast('失敗…だが鍛冶師の腕で反発を防いだ', '#d9c27c');
+  } else {
+    st.progress = Math.max(0, st.progress - 7);
+    toast('失敗…封印が反発した（音でキラーが気づくかも）', '#ff8a8a');
+  }
+  if(killer.mode !== 'chase'){
+    killer.investigate = {x:st.x, z:st.z};
+    killer.waitT = 0;
+  }
+}
+
+// ---------- end / start ----------
+function stateLabel(s){
+  if(s.state==='escaped') return '脱出';
+  if(s.state==='dead') return '脱落';
+  if(s.state==='captured') return '捕獲中';
+  if(s.state==='injured') return '負傷のまま未脱出';
+  return '未脱出';
+}
+function endMatch(victory, reason){
+  if(ended) return;
+  ended = true;
+  fallbackLook = false;
+  setCursorVisible(true);
+  if(document.pointerLockElement) document.exitPointerLock();
+  sc.active = false;
+  document.getElementById('skillCheck').style.display = 'none';
+  var rows = survivors.map(function(s){
+    return '<tr><td>' + s.name + '（' + s.role.name + '）</td><td>' + stateLabel(s) + '</td></tr>';
+  }).join('');
+  var ov = document.getElementById('overlay');
+  ov.innerHTML = '<h1>' + (victory ? '脱出成功！' : '敗北…') + '</h1>' +
+    '<p>' + reason + '<br>タイム：' + fmtTime(performance.now()-startTime) +
+    '　封印石：' + unsealedCount + ' / ' + NEED + '　キラー：' + killer.name + '</p>' +
+    '<table class="resultTable">' + rows + '</table>' +
+    '<button class="bigBtn" onclick="location.reload()">もう一度</button>';
+  ov.style.display = 'flex';
+  ov.style.justifyContent = 'center';
+}
 document.getElementById('startBtn').addEventListener('click', function(){
+  setupMatch();
   document.getElementById('overlay').style.display = 'none';
   started = true; startTime = performance.now();
   pokeCursor();
@@ -444,50 +1419,91 @@ document.getElementById('startBtn').addEventListener('click', function(){
     ['unsealBtn','timingBtn','dashBtn'].forEach(function(id){
       document.getElementById(id).style.display = 'flex';
     });
+    if(player.role.id==='decoy' || player.role.id==='hunter'){
+      var ab = document.getElementById('abilityBtn');
+      ab.textContent = player.role.id==='decoy' ? '罠' : '目くらまし';
+      ab.style.display = 'flex';
+    }
   }
-  toast('封印石を5個解いて脱出しよう');
+  toast('封印石を5個解いて脱出しよう（キラー：' + killer.name + '）');
 });
-// ---------- main loop ----------
+
+// ---------- HUD ----------
 var promptEl = document.getElementById('prompt');
 var progressWrap = document.getElementById('progressWrap');
+var progressLabel = document.getElementById('progressLabel');
 var progressFill = document.getElementById('progressFill');
+var staminaWrap = document.getElementById('staminaWrap');
+var staminaFill = document.getElementById('staminaFill');
 var scEl = document.getElementById('skillCheck');
 var scNeedle = document.getElementById('scNeedle');
 var scZone = document.getElementById('scZone');
 var scGreat = document.getElementById('scGreat');
 var timerEl = document.getElementById('timer');
-var lastT = performance.now(), bobPhase = 0;
-
-function collide(px, pz){
-  for(var i=0;i<colliders.length;i++){
-    var c = colliders[i];
-    var nx = Math.max(c.minX, Math.min(px, c.maxX));
-    var nz = Math.max(c.minZ, Math.min(pz, c.maxZ));
-    var dx = px-nx, dz = pz-nz, d2 = dx*dx+dz*dz;
-    if(d2 < player.r*player.r){
-      if(d2 > 0.000001){
-        var d = Math.sqrt(d2);
-        px = nx + dx/d*player.r; pz = nz + dz/d*player.r;
-      } else {
-        px = c.maxX + player.r;
+var warnVig = document.getElementById('warnVignette');
+var hurtVig = document.getElementById('hurtVignette');
+var curseVig = document.getElementById('curseVignette');
+var warnText = document.getElementById('warnText');
+function updateHud(t){
+  survivors.forEach(function(s){
+    if(!s.hudRow) return;
+    var label, cls;
+    if(s.state==='normal'){ label='通常'; cls='st-normal'; }
+    else if(s.state==='injured'){ label='負傷'; cls='st-injured'; }
+    else if(s.state==='captured'){ label='捕獲中 残り' + Math.ceil(s.rescueTimer) + '秒'; cls='st-captured'; }
+    else if(s.state==='dead'){ label='脱落'; cls='st-dead'; }
+    else { label='脱出'; cls='st-escaped'; }
+    s.hudRow.innerHTML = s.name + '（' + s.role.name + '） <span class="' + cls + '">' + label + '</span>';
+  });
+  // killer warning
+  var dK = dist2d(player.x,player.z,killer.x,killer.z);
+  var warnR = player.role.id==='scout' ? CFG.warnRadiusScout : CFG.warnRadius;
+  if(isActive(player) || player.state==='captured'){
+    var inten = clamp(1 - dK/warnR, 0, 1);
+    var pulse = 0.6 + 0.4*Math.sin(t*(4+inten*9));
+    warnVig.style.opacity = (inten*inten*0.95*pulse).toFixed(3);
+    if(dK < 13){
+      var txt = '⚠ キラー接近';
+      if(player.role.id==='scout'){
+        var angTo = Math.atan2(-(killer.x-player.x), -(killer.z-player.z));
+        var rel = ((angTo - player.yaw + Math.PI*3) % (Math.PI*2)) - Math.PI;
+        var dir = Math.abs(rel) < Math.PI/4 ? '前方' : Math.abs(rel) > Math.PI*3/4 ? '後方'
+                : rel > 0 ? '左' : '右';
+        txt += '（' + dir + '）';
       }
+      warnText.textContent = txt;
+      warnText.style.display = 'block';
+    } else {
+      warnText.style.display = 'none';
     }
+  } else {
+    warnVig.style.opacity = 0;
+    warnText.style.display = 'none';
   }
-  return [px,pz];
+  hurtVig.style.opacity = player.state==='injured' ? (0.55+0.2*Math.sin(t*3)).toFixed(3)
+    : player.state==='captured' ? 0.8 : 0;
+  curseVig.style.opacity = player.cursed && isActive(player) ? 0.7 : 0;
+  if(player.stamina < CFG.staminaMax && isActive(player)){
+    staminaWrap.style.display = 'block';
+    staminaFill.style.width = (player.stamina/CFG.staminaMax*100) + '%';
+    staminaFill.style.background = player.exhausted ? '#ff9a5c' : '#7ce8b0';
+  } else {
+    staminaWrap.style.display = 'none';
+  }
 }
 
+// ---------- main loop ----------
+var lastT = performance.now(), bobPhase = 0;
 function animate(){
   requestAnimationFrame(animate);
   var now = performance.now();
   var dt = Math.min(0.05, (now-lastT)/1000); lastT = now;
   var t = now/1000;
 
-  // stone idle animation
   stones.forEach(function(st){
     st.crystal.rotation.y += dt*1.4;
     st.crystal.position.y = 4.15 + Math.sin(t*1.6 + st.phase)*0.16;
-    var pulse = st.done ? 0.35 : 0.5 + Math.sin(t*2.2 + st.phase)*0.14;
-    st.glow.material.opacity = pulse;
+    st.glow.material.opacity = st.done ? 0.35 : 0.5 + Math.sin(t*2.2 + st.phase)*0.14;
     if(!st.done) st.light.intensity = 12 + Math.sin(t*2.2 + st.phase)*3.5;
   });
   if(gateOpen){
@@ -495,65 +1511,134 @@ function animate(){
     gateGlow.material.opacity = 0.65 + Math.sin(t*3)*0.2;
   }
 
-  if(started && !cleared){
+  if(started && !ended){
     timerEl.textContent = fmtTime(now - startTime);
 
-    // movement input
+    // per-survivor timers & curse
+    survivors.forEach(function(s){
+      s.hasteT = Math.max(0, s.hasteT - dt);
+      s.immuneT = Math.max(0, s.immuneT - dt);
+      s.abilityCd = Math.max(0, s.abilityCd - dt);
+      s.trapCd = Math.max(0, s.trapCd - dt);
+      s.cursed = killer.type==='wraith' && isActive(s) &&
+        dist2d(s.x,s.z,killer.x,killer.z) < CFG.curseRadius;
+    });
+
+    // AI
+    updateKiller(dt);
+    survivors.forEach(function(s){ if(!s.isPlayer) updateSurvivorCPU(s, dt); });
+
+    // ---- player movement ----
+    var interact = playerInteractTarget();
+    var interacting = unsealHeld && interact && isActive(player);
+    playerUnsealing = (interacting && interact.kind==='unseal') ? interact.target : null;
     var mf = 0, ms = 0;
-    if(keys['KeyW'] || keys['ArrowUp']) mf += 1;
-    if(keys['KeyS'] || keys['ArrowDown']) mf -= 1;
-    if(keys['KeyD']) ms += 1;
-    if(keys['KeyA']) ms -= 1;
-    if(keys['ArrowLeft']) player.yaw += dt * 1.9;
-    if(keys['ArrowRight']) player.yaw -= dt * 1.9;
-    if(joy.active){ mf += -joy.dy; ms += joy.dx; }
+    if(isActive(player)){
+      if(keys['KeyW'] || keys['ArrowUp']) mf += 1;
+      if(keys['KeyS'] || keys['ArrowDown']) mf -= 1;
+      if(keys['KeyD']) ms += 1;
+      if(keys['KeyA']) ms -= 1;
+      if(keys['ArrowLeft']) player.yaw += dt * 1.9;
+      if(keys['ArrowRight']) player.yaw -= dt * 1.9;
+      if(joy.active){ mf += -joy.dy; ms += joy.dx; }
+    }
     var mLen = Math.hypot(mf,ms);
     if(mLen > 1){ mf/=mLen; ms/=mLen; mLen = 1; }
-    var dashing = (keys['ShiftLeft'] || keys['ShiftRight'] || dashHeld) && mLen > 0.1;
-    var speed = (dashing ? 6.6 : 4.3) * (unsealing ? 0 : 1);
+    var wantDash = (keys['ShiftLeft'] || keys['ShiftRight'] || dashHeld) && mLen > 0.1 && !interacting;
+    if(player.exhausted && player.stamina >= 25) player.exhausted = false;
+    var dashing = wantDash && !player.exhausted && player.stamina > 0;
+    if(dashing){
+      player.stamina = Math.max(0, player.stamina - CFG.staminaDrain*dt);
+      player.staminaDelay = 0.8;
+      if(player.stamina <= 0) player.exhausted = true;
+    } else {
+      player.staminaDelay -= dt;
+      if(player.staminaDelay <= 0)
+        player.stamina = Math.min(CFG.staminaMax, player.stamina + CFG.staminaRegen*dt);
+    }
+    var speed = (dashing ? CFG.dashSpeed : CFG.walkSpeed) * speedMult(player) * (interacting ? 0 : 1);
     var sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
     var vx = (-sin*mf + cos*ms) * speed;
     var vz = (-cos*mf - sin*ms) * speed;
-    var np = collide(player.x + vx*dt, player.z + vz*dt);
+    var np = collide(player.x + vx*dt, player.z + vz*dt, player.r);
+    player.moving = Math.hypot(np[0]-player.x, np[1]-player.z) > 0.001;
     player.x = np[0]; player.z = np[1];
-    if(mLen > 0.1 && !unsealing) bobPhase += dt * (dashing ? 11 : 8);
+    if(mLen > 0.1 && !interacting) bobPhase += dt * (dashing ? 11 : 8);
 
-    // nearest stone
-    nearStone = null;
-    var bestD = 3.4;
-    stones.forEach(function(st){
-      if(st.done) return;
-      var d = Math.hypot(player.x-st.x, player.z-st.z);
-      if(d < bestD){ bestD = d; nearStone = st; }
+    // ---- unsealing contributions ----
+    var contrib = {};
+    survivors.forEach(function(s){
+      var st = null;
+      if(s.isPlayer && playerUnsealing) st = playerUnsealing;
+      else if(!s.isPlayer && s.unsealingStone && isActive(s)) st = s.unsealingStone;
+      if(st && !st.done){
+        if(!contrib[st.x+','+st.z]) contrib[st.x+','+st.z] = {stone:st, rates:[]};
+        contrib[st.x+','+st.z].rates.push(unsealMult(s));
+      }
+    });
+    Object.keys(contrib).forEach(function(key){
+      var c = contrib[key];
+      c.rates.sort(function(a,b){ return b-a; });
+      var sum = 0;
+      c.rates.forEach(function(r,idx){ sum += idx===0 ? r : r*CFG.multiBonus; });
+      c.stone.progress = Math.min(100, c.stone.progress + dt * (100/CFG.unsealTime) * sum);
+      if(c.stone.progress >= 100) completeStone(c.stone);
     });
 
-    // unsealing
-    if(unsealHeld && nearStone){
-      if(unsealing !== nearStone){ unsealing = nearStone; sc.nextIn = 2.5 + Math.random()*2; }
-      unsealing.progress = Math.min(100, unsealing.progress + dt * (100/22));
-      progressWrap.style.display = 'block';
-      progressFill.style.width = unsealing.progress + '%';
-      if(unsealing.progress >= 100){
-        completeStone(unsealing);
-        unsealing = null;
-        sc.active = false; scEl.style.display = 'none';
-        progressWrap.style.display = 'none';
+    // ---- rescue / heal contributions ----
+    survivors.forEach(function(target){
+      if(target.state === 'captured'){
+        var rate = 0;
+        survivors.forEach(function(helper){
+          if(helper === target || !isActive(helper)) return;
+          var helping = helper.isPlayer
+            ? (interacting && interact.kind==='rescue' && interact.target===target)
+            : (helper.interacting && helper.interacting.kind==='rescue' && helper.interacting.target===target);
+          if(helping) rate += helper.role.id==='healer' ? 2 : 1;
+        });
+        if(rate > 0){
+          target.rescueProgress += dt * rate / CFG.rescueTime;
+          if(target.rescueProgress >= 1) rescueSurvivor(target);
+        } else {
+          target.rescueProgress = Math.max(0, target.rescueProgress - dt*0.02);
+        }
+        // capture timer
+        var anyRescuer = survivors.some(function(o){ return o!==target && isActive(o); });
+        target.rescueTimer -= dt * (anyRescuer ? 1 : 3);
+        if(target.rescueTimer <= 0 && target.state === 'captured') killSurvivor(target);
       }
-    } else {
-      if(unsealing && !unsealHeld){ /* keep progress, just pause */ }
-      unsealing = null;
-      sc.active = false; scEl.style.display = 'none';
-      progressWrap.style.display = 'none';
-    }
+      if(target.state === 'injured'){
+        var hrate = 0;
+        survivors.forEach(function(helper){
+          if(helper === target || !isActive(helper)) return;
+          var helping = helper.isPlayer
+            ? (interacting && interact.kind==='heal' && interact.target===target)
+            : (helper.interacting && helper.interacting.kind==='heal' && helper.interacting.target===target);
+          if(helping) hrate += helper.role.id==='healer' ? 2 : 1;
+          // healer aura: slow auto-heal nearby
+          if(helper.role.id==='healer' && dist2d(helper.x,helper.z,target.x,target.z) < 6)
+            hrate += 0.5;
+        });
+        if(hrate > 0){
+          target.healProgress += dt * hrate / CFG.healTime;
+          if(target.healProgress >= 1){
+            target.state = 'normal';
+            target.healProgress = 0;
+            toast(target.isPlayer ? '回復した！' : target.name + ' が回復した', '#9fe8a8');
+            if(target.ai.mode==='seekHeal'){ target.ai.mode='idle'; target.ai.thinkT=0; }
+          }
+        }
+      }
+    });
 
-    // skill check
-    if(unsealing){
+    // ---- skill check (player) ----
+    if(playerUnsealing){
       if(!sc.active){
         sc.nextIn -= dt;
         if(sc.nextIn <= 0){
           sc.active = true;
           sc.angle = 0;
-          sc.speed = 200 + Math.random()*70; // deg per sec
+          sc.speed = 200 + Math.random()*70;
           sc.zoneStart = 120 + Math.random()*170;
           scZone.setAttribute('transform', 'rotate(' + (-90+sc.zoneStart) + ' 50 50)');
           scGreat.setAttribute('transform', 'rotate(' + (-90+sc.zoneStart) + ' 50 50)');
@@ -563,46 +1648,126 @@ function animate(){
         sc.angle += sc.speed * dt;
         scNeedle.setAttribute('transform', 'rotate(' + sc.angle + ' 50 50)');
         if(sc.angle > sc.zoneStart + 54 + 40){
-          // missed entirely
-          unsealing.progress = Math.max(0, unsealing.progress - 7);
-          toast('失敗…封印が反発した', '#ff8a8a');
+          skillFail(playerUnsealing);
           sc.active = false; sc.nextIn = 3.5 + Math.random()*3.5;
           scEl.style.display = 'none';
         }
       }
+    } else if(sc.active){
+      sc.active = false;
+      scEl.style.display = 'none';
     }
+    if(playerUnsealing && !sc.active && sc.nextIn < 1.2) sc.nextIn = 1.2;
 
-    // prompt
+    // ---- progress bar / prompt ----
+    if(interacting){
+      progressWrap.style.display = 'block';
+      if(interact.kind==='unseal'){
+        progressLabel.textContent = '封印を解いている…';
+        progressFill.style.width = interact.target.progress + '%';
+      } else if(interact.kind==='rescue'){
+        progressLabel.textContent = interact.target.name + ' を救出中…';
+        progressFill.style.width = (interact.target.rescueProgress*100) + '%';
+      } else {
+        progressLabel.textContent = interact.target.name + ' を回復中…';
+        progressFill.style.width = (interact.target.healProgress*100) + '%';
+      }
+    } else if(player.state==='captured'){
+      progressWrap.style.display = 'block';
+      progressLabel.textContent = '救出を待っている… 残り' + Math.ceil(player.rescueTimer) + '秒';
+      progressFill.style.width = (player.rescueProgress*100) + '%';
+    } else {
+      progressWrap.style.display = 'none';
+    }
+    var holdLabel = isTouch ? '「解く」長押し' : 'E長押し';
     if(!isTouch && document.pointerLockElement !== renderer.domElement && !fallbackLook){
       promptEl.textContent = 'クリックで視点操作に戻る';
       promptEl.style.display = 'block';
-    } else if(nearStone && !unsealing){
-      promptEl.textContent = isTouch ? '「解く」長押しで封印を解く' : 'E長押しで封印を解く';
+    } else if(player.state==='captured'){
+      promptEl.textContent = '捕まった！仲間の救出を待とう';
       promptEl.style.display = 'block';
-    } else if(gateOpen && Math.hypot(player.x-gatePos.x, player.z-gatePos.z) < 9){
+    } else if(interact && !interacting){
+      promptEl.textContent = interact.kind==='rescue' ? holdLabel + 'で ' + interact.target.name + ' を救出'
+        : interact.kind==='heal' ? holdLabel + 'で ' + interact.target.name + ' を回復'
+        : holdLabel + 'で封印を解く';
+      promptEl.style.display = 'block';
+    } else if(gateOpen && isActive(player) && dist2d(player.x,player.z,gatePos.x,gatePos.z) < 9){
       promptEl.textContent = '脱出ゲートへ！';
       promptEl.style.display = 'block';
     } else {
       promptEl.style.display = 'none';
     }
 
-    // clear check
-    if(gateOpen && Math.abs(player.x-gatePos.x) < 2.0 && player.z < gatePos.z + 1.6){
-      cleared = true;
-      fallbackLook = false;
-      setCursorVisible(true);
-      if(document.pointerLockElement) document.exitPointerLock();
-      var ov = document.getElementById('overlay');
-      ov.innerHTML = '<h1>脱出成功！</h1><p>タイム：' + fmtTime(now-startTime) + '<br>封印石 ' + unsealedCount + ' 個を解いて逃げ切った。</p>' +
-        '<button id="startBtn" onclick="location.reload()">もう一度</button>';
-      ov.style.display = 'flex';
+    // player escape
+    if(gateOpen && isActive(player) && Math.abs(player.x-gatePos.x) < 2.0 && player.z < gatePos.z + 1.6){
+      escapeSurvivor(player);
     }
+    updateHud(t);
   }
 
-  camera.position.set(player.x, 1.7 + Math.sin(bobPhase)*0.045, player.z);
-  camera.rotation.order = 'YXZ';
-  camera.rotation.y = player.yaw;
-  camera.rotation.x = player.pitch;
+  // ---- sync meshes ----
+  survivors.forEach(function(s){
+    if(s.isPlayer) return;
+    var g = s.mesh.grp;
+    g.position.x = s.x; g.position.z = s.z;
+    g.rotation.y = s.yaw;
+    if(s.moving) s.walkPhase += dt * 9;
+    var swing = s.moving ? Math.sin(s.walkPhase) * 0.65 : 0;
+    s.mesh.armL.rotation.x = swing;
+    s.mesh.armR.rotation.x = -swing;
+    s.mesh.legL.rotation.x = -swing;
+    s.mesh.legR.rotation.x = swing;
+    if(s.state==='captured'){
+      g.position.y = -0.55;
+      g.rotation.x = 0.25;
+      s.mesh.ring.material.color.setHex(0xff4444);
+      s.mesh.ring.material.opacity = 0.55 + 0.4*Math.sin(t*6);
+      s.mesh.armL.rotation.x = -2.6; s.mesh.armR.rotation.x = -2.6;
+    } else if(s.state==='dead'){
+      g.rotation.x = Math.max(-Math.PI/2, g.rotation.x - dt*3);
+      g.position.y = 0.25;
+      s.mesh.ring.material.opacity = 0;
+    } else {
+      g.position.y = s.moving ? Math.abs(Math.sin(s.walkPhase))*0.06 : 0;
+      g.rotation.x = 0;
+      if(s.state==='injured'){
+        s.mesh.ring.material.color.setHex(0xffb35c);
+        s.mesh.ring.material.opacity = 0.5;
+      } else {
+        s.mesh.ring.material.opacity = 0;
+      }
+    }
+    if(s.label) s.label.material.opacity = s.state==='dead' ? 0.35 : 1;
+  });
+  if(killer){
+    var kg = killer.mesh.grp;
+    kg.position.x = killer.x; kg.position.z = killer.z;
+    kg.rotation.y = killer.yaw;
+    if(killer.moving) killer.walkPhase += dt * 8;
+    var kswing = killer.moving ? Math.sin(killer.walkPhase) * 0.5 : 0;
+    if(killer.mesh.armL) killer.mesh.armL.rotation.x = kswing;
+    if(killer.mesh.armR){
+      if(killer.atkPhase==='windup') killer.mesh.armR.rotation.x = -2.5;
+      else if(killer.atkPhase==='recover') killer.mesh.armR.rotation.x = 0.9;
+      else killer.mesh.armR.rotation.x = -kswing;
+    }
+    kg.rotation.z = killer.stunT > 0 ? Math.sin(t*10)*0.09 : 0;
+    kg.position.y = killer.type==='wraith' ? 0.25 + Math.sin(t*2.2)*0.12
+      : (killer.moving ? Math.abs(Math.sin(killer.walkPhase))*0.07 : 0);
+    kg.scale.setScalar(killer.flashT > 0 ? 1 + killer.flashT*0.5 : 1);
+  }
+
+  if(player){
+    camera.position.set(player.x, (player.state==='captured' ? 1.15 : 1.7) + Math.sin(bobPhase)*0.045, player.z);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+  } else {
+    camera.position.set(0, 3.2, 34);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = 0;
+    camera.rotation.x = -0.06;
+  }
   renderer.render(scene, camera);
 }
 animate();
