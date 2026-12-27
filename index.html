@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>封印石（正式版フェーズ1）</title>
+<title>封印石（正式版）</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
   html,body { width:100%; height:100%; overflow:hidden; background:#0a0e1a; font-family:"Hiragino Sans","Noto Sans JP",sans-serif; touch-action:none; }
@@ -60,6 +60,20 @@
     background:repeating-linear-gradient(180deg, rgba(4,6,12,.88) 0 46px, rgba(4,6,12,.25) 46px 58px, rgba(4,6,12,.88) 58px 104px); }
   .resultTable { border-collapse:collapse; margin:6px auto; }
   .resultTable td { padding:6px 16px; font-size:16px; color:#dfe6ff; border-bottom:1px solid rgba(140,160,255,.25); text-align:left; }
+  .modeBtn { pointer-events:auto; background:rgba(40,52,96,.55); color:#dfe6ff; border:2px solid rgba(140,160,255,.35);
+    border-radius:12px; padding:11px 22px; font-size:16px; font-weight:800; cursor:pointer; }
+  .modeBtn.sel { border-color:#ffd98a; background:rgba(96,76,40,.55); }
+  .netPanel { display:none; flex-direction:column; align-items:center; gap:10px; }
+  .netInput { pointer-events:auto; background:rgba(10,14,30,.8); color:#e6ecff; border:1px solid rgba(140,160,255,.5);
+    border-radius:10px; padding:10px 14px; font-size:16px; text-align:center; width:220px; }
+  .netBtn { pointer-events:auto; background:rgba(60,80,160,.7); color:#fff; border:1px solid rgba(160,180,255,.6);
+    border-radius:10px; padding:10px 22px; font-size:15px; font-weight:800; cursor:pointer; }
+  #netStatus { color:#ffd98a; font-size:14px; min-height:20px; max-width:640px; line-height:1.6; }
+  #lobbyList { display:flex; flex-direction:column; gap:6px; min-width:min(440px,88vw); }
+  .lobbyRow { background:rgba(10,14,30,.65); border:1px solid rgba(140,160,255,.3); border-radius:10px;
+    padding:8px 14px; color:#dfe6ff; font-size:15px; font-weight:700; text-align:left; }
+  .lobbyRow .cpu { color:#8a93ad; } .lobbyRow .killerTag { color:#ff9a9a; } .lobbyRow .meTag { color:#ffd98a; }
+  #roomCodeDisp { font-size:26px; font-weight:800; letter-spacing:.3em; color:#ffd98a; }
 </style>
 </head>
 <body>
@@ -100,12 +114,36 @@
 <div class="touchBtn" id="lockerBtn">ロッカー</div>
 <div id="overlay">
   <h1>封印石</h1>
-  <p>1対4 非対称対戦（CPUキラー戦）<br>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+    <button class="modeBtn sel" id="modeSoloBtn">1人で遊ぶ（CPU戦）</button>
+    <button class="modeBtn" id="modeOnlineBtn">オンライン</button>
+  </div>
+  <div class="netPanel" id="netPanel">
+    <input class="netInput" id="netName" maxlength="12" placeholder="名前">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+      <button class="netBtn" id="netCreateBtn">部屋を作る</button>
+      <input class="netInput" id="netCode" maxlength="6" placeholder="部屋コード" style="width:150px;text-transform:uppercase">
+      <button class="netBtn" id="netJoinBtn">部屋に入る</button>
+    </div>
+  </div>
+  <div class="netPanel" id="lobbyPanel">
+    <div>部屋コード</div>
+    <div id="roomCodeDisp">-----</div>
+    <div style="display:flex;gap:10px">
+      <button class="modeBtn sel" id="factionSurvivorBtn">逃げる側</button>
+      <button class="modeBtn" id="factionKillerBtn">キラー</button>
+    </div>
+    <div id="lobbyList"></div>
+    <button class="bigBtn" id="netStartBtn" style="display:none">試合開始（空き枠はCPU）</button>
+    <p id="lobbyWait" style="display:none">ホストの開始を待っています…</p>
+  </div>
+  <div id="netStatus"></div>
+  <p>1対4 非対称対戦<br>
   舞台は廃校（ミッドウィッチ小学校風の校舎）。仲間3人と協力して封印石を5個解き、校舎の両端の脱出ゲートから逃げよう。<br>
   キラーに2回攻撃されるとダウンして這いずり移動になる。担がれてフックに吊るされる前に、仲間に起こしてもらおう。担がれたらA/D連打でもがいて脱出できる。</p>
-  <h2>あなたの役を選ぶ</h2>
+  <h2 id="roleHead">あなたの役を選ぶ</h2>
   <div class="selGrid" id="roleGrid"></div>
-  <h2>キラーを選ぶ</h2>
+  <h2 id="killerHead">キラーを選ぶ</h2>
   <div class="selGrid" id="killerGrid"></div>
   <p id="controlsText"></p>
   <button id="startBtn">スタート</button>
@@ -1573,48 +1611,67 @@ function exitLocker(s){
   s.ai.mode = 'idle'; s.ai.thinkT = 0;
   return true;
 }
-function playerContextAction(){
-  if(!player || !started || ended || player.vault) return null;
-  if(player.inLocker) return {kind:'lockerExit', target:player.inLocker, label:'Eでロッカーから出る'};
-  if(!isActive(player)) return null;
+function contextActionFor(s){
+  if(!s || !started || ended || s.vault) return null;
+  if(s.inLocker) return {kind:'lockerExit', target:s.inLocker, label:'Eでロッカーから出る'};
+  if(!isActive(s)) return null;
   var best = null, bestD = 1e9;
   pallets.forEach(function(p){
-    var d = dist2d(player.x,player.z,p.x,p.z);
+    var d = dist2d(s.x,s.z,p.x,p.z);
     if(p.state === 'up' && d < CFG.palletUseRange && d < bestD){
       best = {kind:'dropPallet', target:p, label:(isTouch?'「板」ボタン':'Space') + 'で板を倒す'}; bestD = d;
     } else if(p.state === 'down' && d < CFG.palletUseRange && d < bestD &&
-              Math.abs(vaultCoords(p,player.x,player.z).along) < 1.7){
+              Math.abs(vaultCoords(p,s.x,s.z).along) < 1.7){
       best = {kind:'vaultPallet', target:p, label:(isTouch?'「板」ボタン':'Space') + 'で板を乗り越える'}; bestD = d;
     }
   });
   windows.forEach(function(w){
-    var d = dist2d(player.x,player.z,w.x,w.z);
+    var d = dist2d(s.x,s.z,w.x,w.z);
     if(d < CFG.windowUseRange && d < bestD &&
-       Math.abs(vaultCoords(w,player.x,player.z).along) < 1.3){
+       Math.abs(vaultCoords(w,s.x,s.z).along) < 1.3){
       best = {kind:'vaultWindow', target:w, label:(isTouch?'「板」ボタン':'Space') + 'で窓を乗り越える'}; bestD = d;
     }
   });
-  var locker = nearestLocker(player.x, player.z, CFG.lockerUseRange, true);
+  var locker = nearestLocker(s.x, s.z, CFG.lockerUseRange, true);
   if(locker){
-    var dl = dist2d(player.x,player.z,locker.x,locker.z);
+    var dl = dist2d(s.x,s.z,locker.x,locker.z);
     if(dl < bestD) best = {kind:'lockerEnter', target:locker, label:(isTouch?'「ロッカー」ボタン':'E') + 'でロッカーに隠れる'};
   }
   return best;
 }
+function playerContextAction(){
+  if(localIsKiller) return null;
+  return contextActionFor(player);
+}
+function actionFor(s){
+  var ctx = contextActionFor(s);
+  if(!ctx) return;
+  if(ctx.kind === 'dropPallet') dropPallet(ctx.target, s);
+  else if(ctx.kind === 'vaultPallet') startVault(s, ctx.target, false);
+  else if(ctx.kind === 'vaultWindow') startVault(s, ctx.target, true);
+}
 function pressAction(){
   if(!started || ended) return;
+  if(NET.mode==='guest'){ netRelay('host', {kind:'event', ev: localIsKiller ? 'killerVault' : 'action'}); return; }
+  if(localIsKiller){ killerVaultAction(); return; }
   if(sc.active && playerUnsealing){ pressTiming(); return; }
-  var ctx = playerContextAction();
+  actionFor(player);
+}
+function toggleLockerFor(s){
+  var ctx = contextActionFor(s);
   if(!ctx) return;
-  if(ctx.kind === 'dropPallet') dropPallet(ctx.target, player);
-  else if(ctx.kind === 'vaultPallet') startVault(player, ctx.target, false);
-  else if(ctx.kind === 'vaultWindow') startVault(player, ctx.target, true);
+  if(ctx.kind === 'lockerEnter'){
+    enterLocker(s, ctx.target);
+    // CPU killer may have seen a human enter
+    if(!killer.human && dist2d(killer.x,killer.z,s.x,s.z) < 13 &&
+       losClear(killer.x,killer.z,s.x,s.z)) killer.checkLocker = ctx.target;
+  }
+  else if(ctx.kind === 'lockerExit') exitLocker(s);
 }
 function toggleLockerPlayer(){
-  var ctx = playerContextAction();
-  if(!ctx) return;
-  if(ctx.kind === 'lockerEnter') enterLocker(player, ctx.target);
-  else if(ctx.kind === 'lockerExit') exitLocker(player);
+  if(NET.mode==='guest'){ netRelay('host', {kind:'event', ev: localIsKiller ? 'killerLocker' : 'locker'}); return; }
+  if(localIsKiller){ killerLockerOpen(); return; }
+  toggleLockerFor(player);
 }
 
 // ---------- input (from prototype, + ability) ----------
@@ -1623,22 +1680,44 @@ var started = false, ended = false, startTime = 0;
 var unsealHeld = false, dashHeld = false;
 var lastStruggleKey = null;
 function strugglePress(code){
-  if(!player || player.state !== 'carried') return;
+  if(NET.mode==='guest'){
+    if(code && code === lastStruggleKey) return;
+    lastStruggleKey = code;
+    netRelay('host', {kind:'event', ev:'struggle'});
+    return;
+  }
+  if(!player || localIsKiller || player.state !== 'carried') return;
   if(code && code === lastStruggleKey) return; // must alternate A/D
   lastStruggleKey = code;
   player.struggle = Math.min(100, player.struggle + CFG.strugglePress);
   if(player.struggle >= 100) struggleEscape(player);
 }
+var spaceHeld = false;
 addEventListener('keydown', function(e){
   keys[e.code] = true;
-  if(e.code === 'KeyE'){ unsealHeld = true; if(!e.repeat) toggleLockerPlayer(); }
-  if(e.code === 'Space'){ e.preventDefault(); if(!e.repeat) pressAction(); }
-  if(e.code === 'KeyF' && !e.repeat) useAbility();
+  if(e.code === 'KeyE'){ unsealHeld = true; if(!e.repeat && started && !ended) toggleLockerPlayer(); }
+  if(e.code === 'Space'){
+    e.preventDefault(); spaceHeld = true;
+    if(!e.repeat){
+      if(sc.active && playerUnsealing && !localIsKiller) pressTiming();
+      else pressAction();
+    }
+  }
+  if(e.code === 'KeyF' && !e.repeat){
+    if(NET.mode==='guest') netRelay('host', {kind:'event', ev: localIsKiller ? 'killerAttack' : 'ability'});
+    else if(localIsKiller) killerAttack();
+    else useAbility();
+  }
+  if(e.code === 'KeyQ' && !e.repeat){
+    if(NET.mode==='guest' && localIsKiller) netRelay('host', {kind:'event', ev:'killerTeleport'});
+    else if(localIsKiller) killerTeleport();
+  }
   if((e.code === 'KeyA' || e.code === 'KeyD') && !e.repeat) strugglePress(e.code);
 });
 addEventListener('keyup', function(e){
   keys[e.code] = false;
   if(e.code === 'KeyE') unsealHeld = false;
+  if(e.code === 'Space') spaceHeld = false;
 });
 var dragging = false, dragLX = 0, dragLY = 0;
 var fallbackLook = false;
@@ -1684,6 +1763,11 @@ function pokeCursor(){
 renderer.domElement.addEventListener('mousedown', function(e){
   if(!started) return;
   dragging = true; dragLX = e.clientX; dragLY = e.clientY;
+  if(localIsKiller && !ended &&
+     (document.pointerLockElement === renderer.domElement || fallbackLook)){
+    if(NET.mode==='guest') netRelay('host', {kind:'event', ev:'killerAttack'});
+    else killerAttack();
+  }
 });
 addEventListener('mousemove', function(e){
   if(document.pointerLockElement === renderer.domElement || (fallbackLook && started && !ended)){
@@ -1715,7 +1799,11 @@ bindHold('unsealBtn', function(){ unsealHeld = true; }, function(){ unsealHeld =
 bindHold('dashBtn', function(){ dashHeld = true; }, function(){ dashHeld = false; });
 document.getElementById('timingBtn').addEventListener('touchstart', function(e){
   e.preventDefault();
-  if(player && player.state === 'carried') strugglePress(null);
+  if(localIsKiller){
+    if(NET.mode==='guest') netRelay('host', {kind:'event', ev:'killerAttack'});
+    else killerAttack();
+  }
+  else if(player && player.state === 'carried') strugglePress(null);
   else pressTiming();
 }, {passive:false});
 document.getElementById('actionBtn').addEventListener('touchstart', function(e){
@@ -1725,7 +1813,12 @@ document.getElementById('lockerBtn').addEventListener('touchstart', function(e){
   e.preventDefault(); toggleLockerPlayer();
 }, {passive:false});
 document.getElementById('abilityBtn').addEventListener('touchstart', function(e){
-  e.preventDefault(); useAbility();
+  e.preventDefault();
+  if(localIsKiller){
+    if(NET.mode==='guest') netRelay('host', {kind:'event', ev:'killerTeleport'});
+    else killerTeleport();
+  } else if(NET.mode==='guest') netRelay('host', {kind:'event', ev:'ability'});
+  else useAbility();
 }, {passive:false});
 renderer.domElement.addEventListener('touchstart', function(e){
   for(var i=0;i<e.changedTouches.length;i++){
@@ -1778,9 +1871,17 @@ var NEED = CFG.needStones, unsealedCount = 0, gateOpen = false;
 var survivors = [], killer = null, player = null;
 var traps = [];
 var selectedRole = ROLES[0], selectedKiller = KILLERS[0];
+var NET_SERVER = 'wss://sealing-stone.onrender.com';
+var NET = { mode:'solo', ws:null, clientId:null, room:null, faction:'survivor',
+            config:null, snapTimer:0, inputTimer:0, snaps:[], pending:null, inLobby:false };
+var localIsKiller = false;
+function netSend(obj){ if(NET.ws && NET.ws.readyState===1) NET.ws.send(JSON.stringify(obj)); }
+function netRelay(to, data){ netSend({type:'relay', to:to, data:data}); }
 var sc = {active:false, angle:0, speed:0, zoneStart:0, nextIn:3};
 var toastEl = document.getElementById('toast'), toastTimer = null;
 function toast(msg, color){
+  if(NET.mode==='host' && started && msg.indexOf('あなた')<0)
+    netRelay('all', {kind:'toast', msg:msg, color:color||'#fff'});
   toastEl.textContent = msg;
   toastEl.style.color = color || '#fff';
   toastEl.style.opacity = 1;
@@ -1799,7 +1900,7 @@ function unsealMult(s){
   var m = 1;
   if(s.role.id==='mage') m *= 1.4;
   if(mikoAlive()) m *= 1.1;
-  if(!s.isPlayer) m *= CFG.cpuUnsealMult;
+  if(!s.isPlayer && !s.human) m *= CFG.cpuUnsealMult;
   return m;
 }
 function speedMult(s){
@@ -1821,6 +1922,7 @@ function isActive(s){ return s.state==='normal' || s.state==='injured'; }
     b.innerHTML = r.name + '<small>' + r.desc + '</small>';
     b.addEventListener('click', function(){
       selectedRole = r;
+      if(NET.inLobby) netSendSelect();
       Array.prototype.forEach.call(rg.children, function(c){ c.classList.remove('sel'); });
       b.classList.add('sel');
     });
@@ -1833,6 +1935,7 @@ function isActive(s){ return s.state==='normal' || s.state==='injured'; }
     b.innerHTML = k.name + '<small>' + k.desc + '</small>';
     b.addEventListener('click', function(){
       selectedKiller = k;
+      if(NET.inLobby) netSendSelect();
       Array.prototype.forEach.call(kg.children, function(c){ c.classList.remove('sel'); });
       b.classList.add('sel');
     });
@@ -1841,7 +1944,7 @@ function isActive(s){ return s.state==='normal' || s.state==='injured'; }
 })();
 
 // ---------- match setup ----------
-function makeSurvivor(name, role, isPlayer, x, z){
+function makeSurvivor(name, role, isPlayer, x, z, human){
   var mesh = survivorMesh(role);
   mesh.grp.position.set(x,0,z);
   scene.add(mesh.grp);
@@ -1854,7 +1957,8 @@ function makeSurvivor(name, role, isPlayer, x, z){
     mesh.grp.visible = false; // first person: own body hidden
   }
   return {
-    name:name, role:role, isPlayer:!!isPlayer,
+    name:name, role:role, isPlayer:!!isPlayer, human:human||null,
+    netInput:null, netInteract:null, netUnsealing:null, unsealingStone:null, interacting:null,
     x:x, z:z, yaw:0, pitch:0, r:0.55,
     state:'normal', capturedCount:0, rescueTimer:0,
     rescueProgress:0, healProgress:0, bleedTimer:0, reviveProgress:0, struggle:0, hook:null,
@@ -1865,31 +1969,53 @@ function makeSurvivor(name, role, isPlayer, x, z){
     ai:{mode:'idle', tx:x, tz:z, thinkT:Math.random()*0.4, stone:null, target:null, fleeT:0, repathT:0}
   };
 }
-function setupMatch(){
-  var names = CPU_NAMES.slice();
-  for(var i=names.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var tmp=names[i]; names[i]=names[j]; names[j]=tmp; }
-  var cpuRoles = ROLES.filter(function(r){ return r!==selectedRole; });
-  for(var i2=cpuRoles.length-1;i2>0;i2--){ var j2=Math.floor(Math.random()*(i2+1)); var t2=cpuRoles[i2]; cpuRoles[i2]=cpuRoles[j2]; cpuRoles[j2]=t2; }
-  player = makeSurvivor('あなた', selectedRole, true, 0, 28);
-  survivors = [player];
-  var spawns = [[-20,24],[20,24],[-36.5,9.5]]; // 理科室 / 保健室 / 西の教室
-  for(var k=0;k<3;k++){
-    survivors.push(makeSurvivor(names[k], cpuRoles[k], false, spawns[k][0], spawns[k][1]));
+function setupMatch(config){
+  var spawns = [[0,28],[-20,24],[20,24],[-36.5,9.5]];
+  var killerDef = selectedKiller, killerHuman = null, killerName = null;
+  localIsKiller = false;
+  if(!config){
+    var names = CPU_NAMES.slice();
+    for(var i=names.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var tmp=names[i]; names[i]=names[j]; names[j]=tmp; }
+    var cpuRoles = ROLES.filter(function(r){ return r!==selectedRole; });
+    for(var i2=cpuRoles.length-1;i2>0;i2--){ var j2=Math.floor(Math.random()*(i2+1)); var t2=cpuRoles[i2]; cpuRoles[i2]=cpuRoles[j2]; cpuRoles[j2]=t2; }
+    player = makeSurvivor('あなた', selectedRole, true, spawns[0][0], spawns[0][1]);
+    survivors = [player];
+    for(var k=0;k<3;k++){
+      survivors.push(makeSurvivor(names[k], cpuRoles[k], false, spawns[k+1][0], spawns[k+1][1]));
+    }
+  } else {
+    NET.config = config;
+    survivors = config.survivors.map(function(cfg, idx){
+      return makeSurvivor(cfg.name, roleById(cfg.roleId), cfg.clientId===NET.clientId,
+        spawns[idx][0], spawns[idx][1], cfg.clientId);
+    });
+    player = null;
+    survivors.forEach(function(s){ if(s.isPlayer) player = s; });
+    killerDef = KILLERS.filter(function(kk){ return kk.id===config.killer.killerId; })[0] || KILLERS[0];
+    killerHuman = config.killer.clientId;
+    killerName = config.killer.name;
   }
-  var km = killerMesh(selectedKiller.id);
+  var km = killerMesh(killerDef.id);
   km.grp.position.set(0,0,7); // courtyard
   scene.add(km.grp);
-  var klabel = makeLabel(selectedKiller.name, '#ff9a9a');
+  var klabel = makeLabel(killerName ? killerName + '（' + killerDef.name + '）' : killerDef.name, '#ff9a9a');
   klabel.position.y = 3.3;
   km.grp.add(klabel);
   killer = {
-    type:selectedKiller.id, def:selectedKiller, name:selectedKiller.name,
-    x:0, z:7, yaw:0, r:0.65, mesh:km, moving:false, walkPhase:0,
+    type:killerDef.id, def:killerDef, name:killerDef.name,
+    x:0, z:7, yaw:0, pitch:0, r:0.65, mesh:km, moving:false, walkPhase:0,
     mode:'patrol', target:null, lastSeenX:0, lastSeenZ:0, loseT:0,
     patrolX:0, patrolZ:-15.5, waitT:0, investigate:null,
     atkPhase:'none', atkT:0, atkCd:0, stunT:0, teleportCd:6, flashT:0, carrying:null,
-    isKiller:true, vault:null, action:null, checkLocker:null, lockerCheckCd:0, noiseCd:0
+    isKiller:true, vault:null, action:null, checkLocker:null, lockerCheckCd:0, noiseCd:0,
+    human:killerHuman, state:'normal', role:{id:'killer', name:killerDef.name},
+    stamina:CFG.staminaMax, exhausted:false, inLocker:null, cursed:false, breakHeld:false
   };
+  if(killerHuman && killerHuman === NET.clientId){
+    localIsKiller = true;
+    player = killer;
+    km.grp.visible = false; // first person
+  }
   buildPartyHud();
 }
 function buildPartyHud(){
@@ -1898,7 +2024,7 @@ function buildPartyHud(){
   survivors.forEach(function(s){
     var row = document.createElement('div');
     row.className = 'partyRow';
-    row.id = 'party-' + s.name;
+    row.id = 'party-' + survivors.indexOf(s);
     hud.appendChild(row);
     s.hudRow = row;
   });
@@ -2003,7 +2129,7 @@ function killSurvivor(s){
   if(killer && killer.carrying === s) killer.carrying = null;
   s.ai.mode = 'dead';
   toast(s.isPlayer ? '脱落してしまった…' : s.name + '（' + s.role.name + '）が脱落した', '#8a93ad');
-  if(s.isPlayer) endMatch(false, 'あなたは脱落した');
+  if(s.isPlayer && NET.mode==='solo') endMatch(false, 'あなたは脱落した');
   checkAllResolved();
 }
 function escapeSurvivor(s){
@@ -2011,14 +2137,19 @@ function escapeSurvivor(s){
   s.ai.mode = 'escaped';
   s.mesh.grp.visible = false;
   toast(s.isPlayer ? '脱出成功！' : s.name + '（' + s.role.name + '）が脱出した！', '#ffd98a');
-  if(s.isPlayer) endMatch(true, '脱出成功！');
+  if(s.isPlayer && NET.mode==='solo') endMatch(true, '脱出成功！');
   checkAllResolved();
 }
 function checkAllResolved(){
   if(ended) return;
   var allDone = survivors.every(function(s){ return s.state==='dead' || s.state==='escaped'; });
   if(allDone){
-    endMatch(player.state==='escaped', player.state==='escaped' ? '脱出成功！' : '全員脱落…');
+    if(localIsKiller){
+      var dead = survivors.filter(function(s){ return s.state==='dead'; }).length;
+      endMatch(dead>=3, '脱落 ' + dead + '人 / 脱出 ' + (4-dead) + '人');
+    } else {
+      endMatch(player.state==='escaped', player.state==='escaped' ? '脱出成功！' : '全員脱落…');
+    }
   }
 }
 function completeStone(st, byPlayer){
@@ -2080,16 +2211,17 @@ function tryBlind(s){
   toast('目くらまし成功！キラーが止まった', '#a8e063');
   return true;
 }
-function useAbility(){
-  if(!started || ended || !isActive(player)) return;
-  if(player.role.id === 'decoy'){
-    if(placeTrap(player)) toast('足止め罠を置いた', '#ffb35c');
-    else toast('罠はまだ置けない（残り' + Math.ceil(player.trapCd) + '秒）', '#ffb35c');
-  } else if(player.role.id === 'hunter'){
-    if(player.abilityCd > 0) toast('目くらましはクールダウン中（残り' + Math.ceil(player.abilityCd) + '秒）', '#a8e063');
-    else if(!tryBlind(player)) toast('目くらまし失敗（キラーがこちらを見ていない/遠い）', '#a8e063');
+function useAbilityFor(s){
+  if(!started || ended || !isActive(s)) return;
+  if(s.role.id === 'decoy'){
+    if(placeTrap(s) && s.isPlayer) toast('足止め罠を置いた', '#ffb35c');
+    else if(s.isPlayer) toast('罠はまだ置けない（残り' + Math.ceil(s.trapCd) + '秒）', '#ffb35c');
+  } else if(s.role.id === 'hunter'){
+    if(s.abilityCd > 0){ if(s.isPlayer) toast('目くらましはクールダウン中（残り' + Math.ceil(s.abilityCd) + '秒）', '#a8e063'); }
+    else if(!tryBlind(s) && s.isPlayer) toast('目くらまし失敗（キラーがこちらを見ていない/遠い）', '#a8e063');
   }
 }
+function useAbility(){ useAbilityFor(player); }
 
 // ---------- killer AI ----------
 function detectRadiusFor(s){
@@ -2148,8 +2280,181 @@ function openLockerByKiller(locker){
     toast(occ.isPlayer ? 'ロッカーを開けられて捕まった！' : occ.name + ' がロッカーから引きずり出された！', '#ff5c5c');
   }
 }
+function killerMoveSpeed(){
+  var k = killer;
+  if(k.stunT > 0 || k.action || k.atkPhase==='recover') return 0;
+  var sp = k.def.speed * (k.carrying ? CFG.carrySpeedMult : 1);
+  if(k.atkPhase==='windup') sp *= 0.35;
+  return sp;
+}
+function applyKillerMovement(mf, ms, dt){
+  var k = killer;
+  mf = clamp(mf,-1,1); ms = clamp(ms,-1,1);
+  var len = Math.hypot(mf,ms);
+  if(len > 1){ mf/=len; ms/=len; }
+  var sp = killerMoveSpeed();
+  var sin = Math.sin(k.yaw), cos = Math.cos(k.yaw);
+  k.vx = (-sin*mf + cos*ms) * sp;
+  k.vz = (-cos*mf - sin*ms) * sp;
+  if(k.vault){ k.moving = true; return; }
+  var np = collide(k.x + k.vx*dt, k.z + k.vz*dt, k.r);
+  k.moving = Math.hypot(np[0]-k.x, np[1]-k.z) > 0.001;
+  k.x = np[0]; k.z = np[1];
+}
+// ---------- human killer ----------
+function killerAttack(){
+  var k = killer;
+  if(!started || ended || !k || k.atkPhase!=='none' || k.atkCd>0 || k.stunT>0 ||
+     k.action || k.vault || k.carrying) return;
+  k.atkPhase = 'windup'; k.atkT = CFG.atkWindup;
+}
+function killerTeleport(){
+  var k = killer;
+  if(!started || ended || !k || k.type!=='knight' || k.teleportCd>0 || k.stunT>0 || k.action) return;
+  var tx = k.x - Math.sin(k.yaw)*8, tz = k.z - Math.cos(k.yaw)*8;
+  var np = collide(clamp(tx,-45.5,45.5), clamp(tz,-33.5,33.5), k.r);
+  k.x = np[0]; k.z = np[1];
+  k.teleportCd = CFG.teleportCd;
+  k.flashT = 0.6;
+  k.atkCd = Math.max(k.atkCd, 0.55);
+  toast('亡霊の騎士が瞬間移動した！', '#9fc0ff');
+}
+function killerVaultTarget(){
+  var k = killer, best = null, bestD = 1e9;
+  pallets.forEach(function(p){
+    if(p.state!=='down') return;
+    var d = dist2d(k.x,k.z,p.x,p.z);
+    if(d < CFG.palletUseRange && d < bestD && Math.abs(vaultCoords(p,k.x,k.z).along) < 1.7){
+      best = {target:p, isWindow:false}; bestD = d;
+    }
+  });
+  windows.forEach(function(w){
+    var d = dist2d(k.x,k.z,w.x,w.z);
+    if(d < CFG.windowUseRange && d < bestD && Math.abs(vaultCoords(w,k.x,k.z).along) < 1.3){
+      best = {target:w, isWindow:true}; bestD = d;
+    }
+  });
+  return best;
+}
+function killerVaultAction(){
+  var k = killer;
+  if(!started || ended || k.vault || k.action || k.stunT>0) return;
+  var v = killerVaultTarget();
+  if(v && !(k.carrying && !v.isWindow)) startVault(k, v.target, v.isWindow);
+}
+function killerLockerOpen(){
+  var k = killer;
+  if(!started || ended || k.action || k.vault || k.stunT>0 || k.carrying) return;
+  var locker = nearestLocker(k.x, k.z, CFG.lockerUseRange, false);
+  if(locker) k.action = {kind:'lockerOpen', t:0, dur:CFG.lockerOpenTime, locker:locker};
+}
+function killerNearDownPallet(){
+  var k = killer, best = null, bestD = CFG.palletUseRange;
+  pallets.forEach(function(p){
+    if(p.state!=='down') return;
+    var d = dist2d(k.x,k.z,p.x,p.z);
+    if(d < bestD){ bestD = d; best = p; }
+  });
+  return best;
+}
+function updateHumanKiller(dt){
+  var k = killer;
+  k.atkCd = Math.max(0, k.atkCd - dt);
+  k.teleportCd = Math.max(0, k.teleportCd - dt);
+  k.flashT = Math.max(0, k.flashT - dt);
+  k.lockerCheckCd = Math.max(0, k.lockerCheckCd - dt);
+  if(k.vault){ k.moving = true; return; }
+  for(var ti=traps.length-1; ti>=0; ti--){
+    var tr = traps[ti];
+    if(dist2d(k.x,k.z,tr.x,tr.z) < 1.35 && k.stunT <= 0){
+      k.stunT = CFG.trapStun;
+      if(k.carrying) dropSurvivor(k.carrying);
+      scene.remove(tr.mesh);
+      traps.splice(ti,1);
+      toast('罠にかかった！キラーが止まった', '#ffb35c');
+    }
+  }
+  if(k.stunT > 0){
+    k.stunT -= dt; k.moving = false; k.action = null;
+    return;
+  }
+  if(k.action){
+    var act = k.action;
+    act.t += dt; k.moving = false;
+    var actTarget = act.kind === 'break' ? act.pallet : act.locker;
+    k.yaw = angleLerp(k.yaw, Math.atan2(actTarget.x-k.x, actTarget.z-k.z), dt*7);
+    if(act.t >= act.dur){
+      k.action = null;
+      if(act.kind === 'break') breakPallet(act.pallet);
+      else if(act.kind === 'lockerOpen') openLockerByKiller(act.locker);
+    }
+    return;
+  }
+  // pallet break: hold Space / 「解く」 near a dropped pallet
+  var breakHeld = k.human === NET.clientId ? (spaceHeld || unsealHeld) : !!k.breakHeld;
+  if(breakHeld && !k.carrying && k.atkPhase==='none'){
+    k.breakHoldT = (k.breakHoldT||0) + dt;
+    var bp = killerNearDownPallet();
+    if(bp && k.breakHoldT > 0.35){
+      k.action = {kind:'break', t:0, dur:CFG.palletBreakTime, pallet:bp};
+      k.breakHoldT = 0;
+      return;
+    }
+  } else k.breakHoldT = 0;
+  // attack resolution
+  if(k.atkPhase === 'windup'){
+    k.atkT -= dt;
+    if(k.atkT <= 0){
+      var best = null, bestD = CFG.atkHitRange;
+      survivors.forEach(function(s){
+        if(!isActive(s) || s.inLocker || s.immuneT > 0) return;
+        var d = dist2d(k.x,k.z,s.x,s.z);
+        if(d >= bestD) return;
+        var angTo = Math.atan2(s.x-k.x, s.z-k.z);
+        var angDiff = Math.abs(((angTo - k.yaw + Math.PI*3) % (Math.PI*2)) - Math.PI);
+        if(angDiff < 1.25 && losClear(k.x,k.z,s.x,s.z)){ best = s; bestD = d; }
+      });
+      var result = best ? hitSurvivor(best) : null;
+      k.atkPhase = 'recover';
+      k.atkT = result === 'downed' ? CFG.atkRecoverCapture
+             : result === 'injured' ? CFG.atkRecoverHit : CFG.atkRecoverMiss;
+    }
+    return;
+  }
+  if(k.atkPhase === 'recover'){
+    k.atkT -= dt; k.moving = false;
+    if(k.atkT <= 0){ k.atkPhase = 'none'; k.atkCd = 0.35; }
+    return;
+  }
+  // auto pickup / hang
+  if(k.carrying){
+    if(k.carrying.state !== 'carried'){ k.carrying = null; }
+    else {
+      var freeHooks = hooks.filter(function(h){ return !h.occupant; });
+      for(var hi=0; hi<freeHooks.length; hi++){
+        if(dist2d(k.x,k.z,freeHooks[hi].x,freeHooks[hi].z) < CFG.hangRange){
+          hangSurvivor(k.carrying, freeHooks[hi]);
+          k.atkPhase = 'recover'; k.atkT = CFG.atkRecoverCapture; k.moving = false;
+          return;
+        }
+      }
+    }
+  } else {
+    var prey = null, preyD = CFG.captureRange;
+    survivors.forEach(function(s){
+      if(s.state!=='downed') return;
+      var d = dist2d(k.x,k.z,s.x,s.z);
+      if(d < preyD){ preyD = d; prey = s; }
+    });
+    if(prey){
+      pickupSurvivor(prey);
+      k.atkPhase = 'recover'; k.atkT = 0.8; k.moving = false;
+    }
+  }
+}
 function updateKiller(dt){
   var k = killer;
+  if(k.human){ updateHumanKiller(dt); return; }
   k.atkCd = Math.max(0, k.atkCd - dt);
   k.teleportCd = Math.max(0, k.teleportCd - dt);
   k.flashT = Math.max(0, k.flashT - dt);
@@ -2343,7 +2648,7 @@ function updateKiller(dt){
   if(k.mode !== 'chase' && k.noiseCd <= 0){
     for(var ni=0; ni<survivors.length; ni++){
       var ns = survivors[ni];
-      var nStone = ns.isPlayer ? playerUnsealing : ns.unsealingStone;
+      var nStone = (ns.isPlayer || ns.human) ? ns.netUnsealing : ns.unsealingStone;
       if(nStone && isActive(ns) && dist2d(k.x,k.z,ns.x,ns.z) < 18){
         k.investigate = {x:nStone.x, z:nStone.z};
         k.noiseCd = 7;
@@ -2392,7 +2697,7 @@ function updateKiller(dt){
 function designatedRescuer(captured){
   var best = null, bestD = 1e9;
   survivors.forEach(function(s){
-    if(s.isPlayer || !isActive(s) || s.inLocker) return;
+    if(s.isPlayer || s.human || !isActive(s) || s.inLocker) return;
     if(s.ai.rescueFor && s.ai.rescueFor !== captured &&
        (s.ai.rescueFor.state === 'captured' || s.ai.rescueFor.state === 'downed')) return;
     if(killer.target === s && killer.mode === 'chase') return;
@@ -2640,40 +2945,44 @@ function updateSurvivorCPU(s, dt){
 }
 
 // ---------- player interaction ----------
-function playerInteractTarget(){
-  if(!player || !isActive(player) || player.inLocker || player.vault) return null;
+function interactTargetFor(p){
+  if(!p || !isActive(p) || p.inLocker || p.vault) return null;
   var i, s, best = null, bestD = 2.9;
   for(i=0;i<survivors.length;i++){
     s = survivors[i];
-    if(s===player || s.state!=='captured') continue;
-    var d = dist2d(player.x,player.z,s.x,s.z);
+    if(s===p || s.state!=='captured') continue;
+    var d = dist2d(p.x,p.z,s.x,s.z);
     if(d < bestD){ bestD = d; best = s; }
   }
   if(best) return {kind:'rescue', target:best};
   best = null; bestD = 2.9;
   for(i=0;i<survivors.length;i++){
     s = survivors[i];
-    if(s===player || s.state!=='downed') continue;
-    var d1 = dist2d(player.x,player.z,s.x,s.z);
+    if(s===p || s.state!=='downed') continue;
+    var d1 = dist2d(p.x,p.z,s.x,s.z);
     if(d1 < bestD){ bestD = d1; best = s; }
   }
   if(best) return {kind:'revive', target:best};
   best = null; bestD = 2.9;
   for(i=0;i<survivors.length;i++){
     s = survivors[i];
-    if(s===player || s.state!=='injured') continue;
-    var d2 = dist2d(player.x,player.z,s.x,s.z);
+    if(s===p || s.state!=='injured') continue;
+    var d2 = dist2d(p.x,p.z,s.x,s.z);
     if(d2 < bestD){ bestD = d2; best = s; }
   }
   if(best) return {kind:'heal', target:best};
   var bestSt = null; bestD = 3.4;
   stones.forEach(function(st){
     if(st.done) return;
-    var d3 = dist2d(player.x,player.z,st.x,st.z);
+    var d3 = dist2d(p.x,p.z,st.x,st.z);
     if(d3 < bestD){ bestD = d3; bestSt = st; }
   });
   if(bestSt) return {kind:'unseal', target:bestSt};
   return null;
+}
+function playerInteractTarget(){
+  if(localIsKiller) return null;
+  return interactTargetFor(player);
 }
 var playerUnsealing = null;
 var prevPlayerUnsealing = null;
@@ -2682,10 +2991,16 @@ function pressTiming(){
   var a = ((sc.angle % 360) + 360) % 360;
   var zs = sc.zoneStart, ze = zs + 54;
   var gs = zs, ge = zs + 18;
-  if(a >= gs && a <= ge){
+  var result = (a >= gs && a <= ge) ? 'great' : (a >= zs && a <= ze) ? 'good' : 'fail';
+  if(NET.mode==='guest'){
+    netRelay('host', {kind:'event', ev:'skill', result:result, stone:stones.indexOf(playerUnsealing)});
+    if(result==='great') toast('大成功！封印が大きく緩んだ', '#7CFC9A');
+    else if(result==='good') toast('成功', '#ffd166');
+    else toast(player.role.id==='smith' ? '失敗…だが鍛冶師の腕で反発を防いだ' : '失敗…封印が反発した（音でキラーが気づくかも）', '#ff8a8a');
+  } else if(result === 'great'){
     playerUnsealing.progress = Math.min(100, playerUnsealing.progress + 6);
     toast('大成功！封印が大きく緩んだ', '#7CFC9A');
-  } else if(a >= zs && a <= ze){
+  } else if(result === 'good'){
     playerUnsealing.progress = Math.min(100, playerUnsealing.progress + 2.5);
     toast('成功', '#ffd166');
   } else {
@@ -2695,14 +3010,20 @@ function pressTiming(){
   sc.nextIn = CFG.skillCheckInterval;
   document.getElementById('skillCheck').style.display = 'none';
 }
-function skillFail(st){
-  if(player.role.id === 'smith'){
-    toast('失敗…だが鍛冶師の腕で反発を防いだ', '#d9c27c');
+function skillFail(st, by){
+  by = by || player;
+  if(NET.mode==='guest'){
+    netRelay('host', {kind:'event', ev:'skill', result:'fail', stone:stones.indexOf(st)});
+    toast(by.role.id==='smith' ? '失敗…だが鍛冶師の腕で反発を防いだ' : '失敗…封印が反発した（音でキラーが気づくかも）', '#ff8a8a');
+    return;
+  }
+  if(by.role.id === 'smith'){
+    if(by.isPlayer) toast('失敗…だが鍛冶師の腕で反発を防いだ', '#d9c27c');
   } else {
     st.progress = Math.max(0, st.progress - 7);
-    toast('失敗…封印が反発した（音でキラーが気づくかも）', '#ff8a8a');
+    if(by.isPlayer) toast('失敗…封印が反発した（音でキラーが気づくかも）', '#ff8a8a');
   }
-  if(killer.mode !== 'chase'){
+  if(!killer.human && killer.mode !== 'chase'){
     killer.investigate = {x:st.x, z:st.z};
     killer.waitT = 0;
   }
@@ -2729,17 +3050,23 @@ function endMatch(victory, reason){
   var rows = survivors.map(function(s){
     return '<tr><td>' + s.name + '（' + s.role.name + '）</td><td>' + stateLabel(s) + '</td></tr>';
   }).join('');
+  var title = localIsKiller ? (victory ? 'キラーの勝利！' : 'キラーの敗北…')
+                            : (victory ? '脱出成功！' : '敗北…');
   var ov = document.getElementById('overlay');
-  ov.innerHTML = '<h1>' + (victory ? '脱出成功！' : '敗北…') + '</h1>' +
+  ov.innerHTML = '<h1>' + title + '</h1>' +
     '<p>' + reason + '<br>タイム：' + fmtTime(performance.now()-startTime) +
     '　封印石：' + unsealedCount + ' / ' + NEED + '　キラー：' + killer.name + '</p>' +
     '<table class="resultTable">' + rows + '</table>' +
     '<button class="bigBtn" onclick="location.reload()">もう一度</button>';
   ov.style.display = 'flex';
   ov.style.justifyContent = 'center';
+  if(NET.mode==='host'){
+    netRelay('all', {kind:'end', elapsed: performance.now()-startTime,
+      unsealed: unsealedCount,
+      states: survivors.map(function(s){ return s.state; })});
+  }
 }
-document.getElementById('startBtn').addEventListener('click', function(){
-  setupMatch();
+function beginMatchUI(){
   document.getElementById('overlay').style.display = 'none';
   started = true; startTime = performance.now();
   pokeCursor();
@@ -2750,13 +3077,30 @@ document.getElementById('startBtn').addEventListener('click', function(){
     ['unsealBtn','timingBtn','dashBtn'].forEach(function(id){
       document.getElementById(id).style.display = 'flex';
     });
-    if(player.role.id==='decoy' || player.role.id==='hunter'){
+    if(localIsKiller){
+      document.getElementById('unsealBtn').textContent = '破壊';
+      document.getElementById('timingBtn').textContent = '攻撃';
+      document.getElementById('dashBtn').style.display = 'none';
+      if(killer.type==='knight'){
+        var kab2 = document.getElementById('abilityBtn');
+        kab2.textContent = '瞬間移動';
+        kab2.style.display = 'flex';
+      }
+    } else if(player.role.id==='decoy' || player.role.id==='hunter'){
       var ab = document.getElementById('abilityBtn');
       ab.textContent = player.role.id==='decoy' ? '罠' : '目くらまし';
       ab.style.display = 'flex';
     }
   }
-  toast('封印石を5個解いて脱出しよう（キラー：' + killer.name + '）');
+  if(localIsKiller)
+    toast('あなたはキラー（' + killer.name + '）。全員を吊るそう！攻撃は' + (isTouch?'「攻撃」ボタン':'左クリック/F'));
+  else
+    toast('封印石を5個解いて脱出しよう（キラー：' + killer.name + '）');
+}
+document.getElementById('startBtn').addEventListener('click', function(){
+  NET.mode = 'solo';
+  setupMatch(null);
+  beginMatchUI();
 });
 
 // ---------- HUD ----------
@@ -2791,6 +3135,12 @@ function updateHud(t){
   });
   // killer warning
   var dK = dist2d(player.x,player.z,killer.x,killer.z);
+  if(localIsKiller){
+    warnVig.style.opacity = 0; warnText.style.display = 'none';
+    hurtVig.style.opacity = 0; curseVig.style.opacity = 0;
+    staminaWrap.style.display = 'none';
+    return;
+  }
   var warnR = player.role.id==='scout' ? CFG.warnRadiusScout : CFG.warnRadius;
   if(isActive(player) || player.state==='captured' || player.state==='downed' || player.state==='carried'){
     var inten = clamp(1 - dK/warnR, 0, 1);
@@ -2825,6 +3175,585 @@ function updateHud(t){
   } else {
     staminaWrap.style.display = 'none';
   }
+}
+
+// ---------- online (host-authoritative relay) ----------
+function netStatus(msg){ document.getElementById('netStatus').textContent = msg || ''; }
+function netName(){
+  var v = document.getElementById('netName').value.trim();
+  return v || 'プレイヤー';
+}
+function netSendSelect(){
+  netSend({type:'select', faction:NET.faction, roleId:selectedRole.id,
+           killerId:selectedKiller.id, name:netName()});
+}
+function setModeUI(online){
+  document.getElementById('modeSoloBtn').classList.toggle('sel', !online);
+  document.getElementById('modeOnlineBtn').classList.toggle('sel', online);
+  document.getElementById('startBtn').style.display = online ? 'none' : '';
+  document.getElementById('netPanel').style.display =
+    (online && !NET.inLobby) ? 'flex' : 'none';
+  document.getElementById('lobbyPanel').style.display =
+    (online && NET.inLobby) ? 'flex' : 'none';
+  updateSelectVisibility(online);
+}
+function updateSelectVisibility(online){
+  var showRole = !online || NET.faction==='survivor';
+  var showKiller = !online || NET.faction==='killer' ||
+    (NET.inLobby && NET.room && NET.room.hostId===NET.clientId &&
+     !NET.room.members.some(function(m){ return m.faction==='killer'; }));
+  document.getElementById('roleHead').style.display = showRole ? '' : 'none';
+  document.getElementById('roleGrid').style.display = showRole ? '' : 'none';
+  document.getElementById('killerHead').style.display = showKiller ? '' : 'none';
+  document.getElementById('killerGrid').style.display = showKiller ? '' : 'none';
+  document.getElementById('roleHead').textContent = online ? '逃げる側の役' : 'あなたの役を選ぶ';
+  document.getElementById('killerHead').textContent =
+    (online && NET.faction!=='killer') ? 'CPUキラーを選ぶ（ホスト）' : 'キラーを選ぶ';
+}
+document.getElementById('modeSoloBtn').addEventListener('click', function(){ setModeUI(false); });
+document.getElementById('modeOnlineBtn').addEventListener('click', function(){ setModeUI(true); });
+document.getElementById('factionSurvivorBtn').addEventListener('click', function(){
+  NET.faction = 'survivor'; syncFactionUI(); netSendSelect();
+});
+document.getElementById('factionKillerBtn').addEventListener('click', function(){
+  NET.faction = 'killer'; syncFactionUI(); netSendSelect();
+});
+function syncFactionUI(){
+  document.getElementById('factionSurvivorBtn').classList.toggle('sel', NET.faction==='survivor');
+  document.getElementById('factionKillerBtn').classList.toggle('sel', NET.faction==='killer');
+  updateSelectVisibility(true);
+}
+function ensureSocket(pending){
+  if(NET.ws && NET.ws.readyState <= 1){ NET.pending = pending; return; }
+  NET.pending = pending;
+  netStatus('サーバーに接続中…（無料プランは起動に1分ほどかかる場合があります）');
+  var ws;
+  try { ws = new WebSocket(NET_SERVER); }
+  catch(e){ netStatus('サーバーに接続できませんでした。少し待って再試行してください。'); return; }
+  NET.ws = ws;
+  var opened = false;
+  ws.onopen = function(){ opened = true; };
+  ws.onmessage = function(ev){
+    var msg;
+    try { msg = JSON.parse(ev.data); } catch(e){ return; }
+    onNetMessage(msg);
+  };
+  ws.onerror = function(){};
+  ws.onclose = function(){
+    NET.ws = null;
+    if(!opened){
+      netStatus('サーバーに接続できませんでした。Renderの無料プランは起動に1分ほどかかる場合があります。少し待ってから再試行してください。');
+    } else if(!ended){
+      if(started) showNetDisconnect('サーバーとの接続が切れました');
+      else { NET.inLobby = false; setModeUI(true); netStatus('サーバーとの接続が切れました'); }
+    }
+  };
+}
+document.getElementById('netCreateBtn').addEventListener('click', function(){
+  ensureSocket({type:'create', name:netName(), roleId:selectedRole.id, killerId:selectedKiller.id});
+  if(NET.ws && NET.ws.readyState===1 && NET.clientId){
+    netSend(NET.pending); NET.pending = null;
+  }
+});
+document.getElementById('netJoinBtn').addEventListener('click', function(){
+  var code = document.getElementById('netCode').value.trim().toUpperCase();
+  if(!code){ netStatus('部屋コードを入力してください'); return; }
+  ensureSocket({type:'join', code:code, name:netName(), roleId:selectedRole.id, killerId:selectedKiller.id});
+  if(NET.ws && NET.ws.readyState===1 && NET.clientId){
+    netSend(NET.pending); NET.pending = null;
+  }
+});
+function onNetMessage(msg){
+  if(msg.type==='hello'){
+    NET.clientId = msg.clientId;
+    if(NET.pending){ netSend(NET.pending); NET.pending = null; }
+  } else if(msg.type==='error'){
+    netStatus(msg.message);
+  } else if(msg.type==='room'){
+    NET.room = msg;
+    NET.inLobby = true;
+    NET.mode = msg.hostId===NET.clientId ? 'host' : 'guest';
+    var me = msg.members.filter(function(m){ return m.id===NET.clientId; })[0];
+    if(me && me.faction !== NET.faction){ NET.faction = me.faction; syncFactionUI(); }
+    if(!started){ setModeUI(true); renderLobby(); netStatus(''); }
+  } else if(msg.type==='start'){
+    setupMatch(msg.config);
+    beginMatchUI();
+  } else if(msg.type==='peerLeft'){
+    onPeerLeft(msg.clientId);
+  } else if(msg.type==='roomClosed'){
+    if(started && !ended) showNetDisconnect(msg.message);
+    else { NET.inLobby = false; NET.room = null; setModeUI(true); netStatus(msg.message); }
+  } else if(msg.type==='relay'){
+    onRelay(msg.from, msg.data);
+  }
+}
+function renderLobby(){
+  var room = NET.room;
+  if(!room) return;
+  document.getElementById('roomCodeDisp').textContent = room.code;
+  var killerMember = room.members.filter(function(m){ return m.faction==='killer'; })[0];
+  var survivorMembers = room.members.filter(function(m){ return m.faction==='survivor'; });
+  var rows = '';
+  function tag(m){ return m.id===NET.clientId ? ' <span class="meTag">（あなた）</span>' : ''; }
+  if(killerMember){
+    var kd = KILLERS.filter(function(k){ return k.id===killerMember.killerId; })[0];
+    rows += '<div class="lobbyRow"><span class="killerTag">キラー</span> ' +
+      escapeHtml(killerMember.name) + '（' + (kd?kd.name:'') + '）' + tag(killerMember) + '</div>';
+  } else {
+    rows += '<div class="lobbyRow"><span class="killerTag">キラー</span> <span class="cpu">CPU（' +
+      selectedKiller.name + '）</span></div>';
+  }
+  survivorMembers.forEach(function(m){
+    var rd = roleById(m.roleId);
+    rows += '<div class="lobbyRow">逃げる側 ' + escapeHtml(m.name) +
+      '（' + rd.name + '）' + tag(m) + '</div>';
+  });
+  for(var i=survivorMembers.length;i<4;i++)
+    rows += '<div class="lobbyRow"><span class="cpu">逃げる側 CPU</span></div>';
+  document.getElementById('lobbyList').innerHTML = rows;
+  var isHost = room.hostId===NET.clientId;
+  document.getElementById('netStartBtn').style.display = isHost ? '' : 'none';
+  document.getElementById('lobbyWait').style.display = isHost ? 'none' : '';
+  updateSelectVisibility(true);
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+document.getElementById('netStartBtn').addEventListener('click', function(){
+  if(!NET.room || NET.room.hostId!==NET.clientId) return;
+  var config = buildStartConfig();
+  netSend({type:'start', config:config});
+  setupMatch(config);
+  beginMatchUI();
+});
+function buildStartConfig(){
+  var members = NET.room.members;
+  var killerMember = members.filter(function(m){ return m.faction==='killer'; })[0];
+  var survivorMembers = members.filter(function(m){ return m.faction==='survivor'; });
+  var usedRoles = survivorMembers.map(function(m){ return m.roleId; });
+  var cpuRoles = ROLES.filter(function(r){ return usedRoles.indexOf(r.id)<0; });
+  for(var i=cpuRoles.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=cpuRoles[i]; cpuRoles[i]=cpuRoles[j]; cpuRoles[j]=t; }
+  var names = CPU_NAMES.slice();
+  for(var i2=names.length-1;i2>0;i2--){ var j2=Math.floor(Math.random()*(i2+1)); var t2=names[i2]; names[i2]=names[j2]; names[j2]=t2; }
+  var surv = survivorMembers.map(function(m){
+    return {clientId:m.id, name:m.name, roleId:m.roleId};
+  });
+  var ci = 0;
+  while(surv.length < 4){
+    surv.push({clientId:null, name:names[ci], roleId:cpuRoles[ci % cpuRoles.length].id});
+    ci++;
+  }
+  return {
+    survivors: surv,
+    killer: killerMember
+      ? {clientId:killerMember.id, name:killerMember.name, killerId:killerMember.killerId}
+      : {clientId:null, name:null, killerId:selectedKiller.id}
+  };
+}
+function showNetDisconnect(message){
+  ended = true;
+  fallbackLook = false;
+  setCursorVisible(true);
+  if(document.pointerLockElement) document.exitPointerLock();
+  var ov = document.getElementById('overlay');
+  ov.innerHTML = '<h1>接続が切れました</h1><p>' + escapeHtml(message) + '</p>' +
+    '<button class="bigBtn" onclick="location.reload()">タイトルへ戻る</button>';
+  ov.style.display = 'flex';
+  ov.style.justifyContent = 'center';
+}
+function onPeerLeft(clientId){
+  if(NET.mode!=='host' || !started || ended) return;
+  var name = null;
+  survivors.forEach(function(s){
+    if(s.human===clientId){
+      name = s.name;
+      s.human = null; s.netInput = null; s.netInteract = null; s.netUnsealing = null;
+      s.ai.mode = 'idle'; s.ai.thinkT = 0;
+    }
+  });
+  if(killer && killer.human===clientId){
+    name = NET.config && NET.config.killer.name;
+    killer.human = null;
+    killer.mode = 'patrol'; killer.target = null; pickPatrolPoint();
+  }
+  if(name) toast(name + ' が切断したためCPUに切り替わった', '#ffd98a');
+}
+// ---- relay handling ----
+function onRelay(from, data){
+  if(!data) return;
+  if(NET.mode==='host'){
+    if(!started || ended) return;
+    if(data.kind==='input'){
+      var s = survivors.filter(function(x){ return x.human===from; })[0];
+      if(s) s.netInput = data;
+      else if(killer.human===from) killer.netInput = data;
+    } else if(data.kind==='event'){
+      applyGuestEvent(from, data);
+    }
+  } else if(NET.mode==='guest'){
+    if(data.kind==='snapshot'){
+      NET.snaps.push({recv:performance.now(), data:data});
+      if(NET.snaps.length > 4) NET.snaps.shift();
+    } else if(data.kind==='toast'){
+      toast(data.msg, data.color);
+    } else if(data.kind==='end'){
+      applyEnd(data);
+    }
+  }
+}
+function applyGuestEvent(from, data){
+  var s = survivors.filter(function(x){ return x.human===from; })[0];
+  var isKillerGuest = killer.human===from;
+  if(s){
+    if(data.ev==='action') actionFor(s);
+    else if(data.ev==='locker') toggleLockerFor(s);
+    else if(data.ev==='ability') useAbilityFor(s);
+    else if(data.ev==='struggle' && s.state==='carried'){
+      s.struggle = Math.min(100, s.struggle + CFG.strugglePress);
+      if(s.struggle >= 100) struggleEscape(s);
+    } else if(data.ev==='skill'){
+      var st = stones[data.stone];
+      if(st && !st.done){
+        if(data.result==='great') st.progress = Math.min(100, st.progress + 6);
+        else if(data.result==='good') st.progress = Math.min(100, st.progress + 2.5);
+        else skillFail(st, s);
+        if(st.progress >= 100) completeStone(st);
+      }
+    }
+  } else if(isKillerGuest){
+    if(data.ev==='killerAttack') killerAttack();
+    else if(data.ev==='killerVault') killerVaultAction();
+    else if(data.ev==='killerLocker') killerLockerOpen();
+    else if(data.ev==='killerTeleport') killerTeleport();
+  }
+}
+// ---- host snapshot ----
+function sendSnapshot(){
+  if(!started) return;
+  var snap = {
+    kind:'snapshot',
+    elapsed: performance.now() - startTime,
+    unsealed: unsealedCount,
+    gateOpen: gateOpen,
+    survivors: survivors.map(function(s){
+      return {
+        x:+s.x.toFixed(2), z:+s.z.toFixed(2), yaw:+s.yaw.toFixed(3),
+        state:s.state, moving:!!s.moving, cursed:!!s.cursed,
+        rescueTimer:+s.rescueTimer.toFixed(1), bleedTimer:+s.bleedTimer.toFixed(1),
+        struggle:+s.struggle.toFixed(1),
+        rescueProgress:+s.rescueProgress.toFixed(3),
+        reviveProgress:+s.reviveProgress.toFixed(3),
+        healProgress:+s.healProgress.toFixed(3),
+        stamina:Math.round(s.stamina), exhausted:!!s.exhausted,
+        abilityCd:+s.abilityCd.toFixed(1), trapCd:+s.trapCd.toFixed(1),
+        locker: s.inLocker ? lockers.indexOf(s.inLocker) : -1,
+        hook: s.hook ? hooks.indexOf(s.hook) : -1,
+        vault: !!s.vault
+      };
+    }),
+    killer: {
+      x:+killer.x.toFixed(2), z:+killer.z.toFixed(2), yaw:+killer.yaw.toFixed(3),
+      moving:!!killer.moving, atkPhase:killer.atkPhase, stunT:+killer.stunT.toFixed(2),
+      flashT:+killer.flashT.toFixed(2),
+      carrying: killer.carrying ? survivors.indexOf(killer.carrying) : -1,
+      action: killer.action ? {kind:killer.action.kind, t:+killer.action.t.toFixed(2), dur:killer.action.dur} : null,
+      vault: !!killer.vault, teleportCd:+killer.teleportCd.toFixed(1)
+    },
+    stones: stones.map(function(st){ return {p:+st.progress.toFixed(1), done:!!st.done}; }),
+    pallets: pallets.map(function(p){ return p.state; }),
+    traps: traps.map(function(tr){ return [+tr.x.toFixed(2), +tr.z.toFixed(2)]; })
+  };
+  netRelay('all', snap);
+}
+// ---- guest frame ----
+function localMoveInput(){
+  var mf = 0, ms = 0;
+  if(keys['KeyW'] || keys['ArrowUp']) mf += 1;
+  if(keys['KeyS'] || keys['ArrowDown']) mf -= 1;
+  if(keys['KeyD']) ms += 1;
+  if(keys['KeyA']) ms -= 1;
+  if(joy.active){ mf += -joy.dy; ms += joy.dx; }
+  var len = Math.hypot(mf,ms);
+  if(len > 1){ mf/=len; ms/=len; }
+  return {mf:mf, ms:ms};
+}
+function guestFrame(dt, now, t){
+  // send input at 20Hz
+  NET.inputTimer -= dt;
+  if(NET.inputTimer <= 0){
+    NET.inputTimer = 1/20;
+    var mv = localMoveInput();
+    netRelay('host', {
+      kind:'input', mf:+mv.mf.toFixed(2), ms:+mv.ms.toFixed(2),
+      yaw:+player.yaw.toFixed(3), pitch:+player.pitch.toFixed(3),
+      dash: !!(keys['ShiftLeft'] || keys['ShiftRight'] || dashHeld),
+      interact: !!unsealHeld, breakHeld: !!(spaceHeld || unsealHeld)
+    });
+  }
+  if(keys['ArrowLeft']) player.yaw += dt * 1.9;
+  if(keys['ArrowRight']) player.yaw -= dt * 1.9;
+  applySnapshots(now);
+  timerEl.textContent = fmtTime(NET.elapsed || 0);
+  // local skill check while unsealing
+  var interact = localIsKiller ? null : playerInteractTarget();
+  var interacting = !localIsKiller && unsealHeld && interact && isActive(player);
+  playerUnsealing = (interacting && interact.kind==='unseal') ? interact.target : null;
+  if(playerUnsealing && !prevPlayerUnsealing) sc.nextIn = CFG.skillCheckInterval;
+  prevPlayerUnsealing = playerUnsealing;
+  if(playerUnsealing){
+    if(!sc.active){
+      sc.nextIn -= dt;
+      if(sc.nextIn <= 0){
+        sc.nextIn = CFG.skillCheckInterval;
+        if(Math.random() < CFG.skillCheckChance){
+          sc.active = true; sc.angle = 0;
+          sc.speed = 200 + Math.random()*70;
+          sc.zoneStart = 120 + Math.random()*170;
+          scZone.setAttribute('transform', 'rotate(' + (-90+sc.zoneStart) + ' 50 50)');
+          scGreat.setAttribute('transform', 'rotate(' + (-90+sc.zoneStart) + ' 50 50)');
+          scEl.style.display = 'block';
+        }
+      }
+    } else {
+      sc.angle += sc.speed * dt;
+      scNeedle.setAttribute('transform', 'rotate(' + sc.angle + ' 50 50)');
+      if(sc.angle > sc.zoneStart + 54 + 40){
+        skillFail(playerUnsealing);
+        sc.active = false; sc.nextIn = CFG.skillCheckInterval;
+        scEl.style.display = 'none';
+      }
+    }
+  } else if(sc.active){
+    sc.active = false;
+    scEl.style.display = 'none';
+  }
+  guestPromptHud(interact, interacting);
+  updateHud(t);
+}
+function guestPromptHud(interact, interacting){
+  var holdLabel = isTouch ? '「解く」長押し' : 'E長押し';
+  if(localIsKiller){
+    if(killer.action){
+      progressWrap.style.display = 'block';
+      progressLabel.textContent = killer.action.kind==='break' ? '板を破壊中…' : 'ロッカーを開けている…';
+      progressFill.style.width = (killer.action.t/killer.action.dur*100) + '%';
+    } else if(killer.carrying){
+      progressWrap.style.display = 'block';
+      progressLabel.textContent = 'もがきゲージ';
+      progressFill.style.width = killer.carrying.struggle + '%';
+    } else progressWrap.style.display = 'none';
+    var kPrompt = '';
+    if(!isTouch && document.pointerLockElement !== renderer.domElement && !fallbackLook)
+      kPrompt = 'クリックで視点操作に戻る';
+    else if(killer.carrying) kPrompt = 'フックに近づくと吊るせる';
+    else if(killerVaultTarget()) kPrompt = (isTouch?'「板」ボタン':'Space') + 'で乗り越える' +
+      (killerNearDownPallet() ? ' / ' + (isTouch?'「解く」長押し':'Space長押し') + 'で板を破壊' : '');
+    else if(nearestLocker(killer.x,killer.z,CFG.lockerUseRange,false))
+      kPrompt = (isTouch?'「ロッカー」ボタン':'E') + 'でロッカーを開ける';
+    else kPrompt = isTouch ? '「押す」で攻撃' : '左クリック / Fで攻撃' +
+      (killer.type==='knight' ? '　Qで瞬間移動' : '');
+    promptEl.textContent = kPrompt;
+    promptEl.style.display = kPrompt ? 'block' : 'none';
+    if(isTouch){
+      var kab = document.getElementById('actionBtn'), klb = document.getElementById('lockerBtn');
+      if(killerVaultTarget()){ kab.textContent = '乗り越える'; kab.style.display = 'flex'; }
+      else kab.style.display = 'none';
+      if(nearestLocker(killer.x,killer.z,CFG.lockerUseRange,false)){
+        klb.textContent = '開ける'; klb.style.display = 'flex';
+      } else klb.style.display = 'none';
+    }
+    return;
+  }
+  if(interacting){
+    progressWrap.style.display = 'block';
+    if(interact.kind==='unseal'){
+      progressLabel.textContent = '封印を解いている…';
+      progressFill.style.width = interact.target.progress + '%';
+    } else if(interact.kind==='rescue'){
+      progressLabel.textContent = interact.target.name + ' を救出中…';
+      progressFill.style.width = (interact.target.rescueProgress*100) + '%';
+    } else if(interact.kind==='revive'){
+      progressLabel.textContent = interact.target.name + ' を起こしている…';
+      progressFill.style.width = (interact.target.reviveProgress*100) + '%';
+    } else {
+      progressLabel.textContent = interact.target.name + ' を回復中…';
+      progressFill.style.width = (interact.target.healProgress*100) + '%';
+    }
+  } else if(player.state==='captured'){
+    progressWrap.style.display = 'block';
+    progressLabel.textContent = '救出を待っている… 残り' + Math.ceil(player.rescueTimer) + '秒';
+    progressFill.style.width = (player.rescueProgress*100) + '%';
+  } else if(player.state==='carried'){
+    progressWrap.style.display = 'block';
+    progressLabel.textContent = 'もがきゲージ';
+    progressFill.style.width = player.struggle + '%';
+  } else if(player.state==='downed'){
+    progressWrap.style.display = 'block';
+    progressLabel.textContent = 'ダウン中… 出血まで残り' + Math.ceil(player.bleedTimer) + '秒';
+    progressFill.style.width = (player.reviveProgress*100) + '%';
+  } else progressWrap.style.display = 'none';
+  var ctxAction = playerContextAction();
+  document.getElementById('lockerView').style.display = player.inLocker ? 'block' : 'none';
+  if(isTouch){
+    var ab = document.getElementById('actionBtn'), lb = document.getElementById('lockerBtn');
+    if(ctxAction && (ctxAction.kind==='dropPallet' || ctxAction.kind==='vaultPallet' || ctxAction.kind==='vaultWindow')){
+      ab.textContent = ctxAction.kind==='dropPallet' ? '板を倒す' : '乗り越える';
+      ab.style.display = 'flex';
+    } else ab.style.display = 'none';
+    if(ctxAction && (ctxAction.kind==='lockerEnter' || ctxAction.kind==='lockerExit')){
+      lb.textContent = ctxAction.kind==='lockerEnter' ? '隠れる' : '出る';
+      lb.style.display = 'flex';
+    } else lb.style.display = 'none';
+  }
+  if(!isTouch && document.pointerLockElement !== renderer.domElement && !fallbackLook){
+    promptEl.textContent = 'クリックで視点操作に戻る';
+    promptEl.style.display = 'block';
+  } else if(player.state==='carried'){
+    promptEl.textContent = isTouch ? '「押す」連打でもがいて脱出しよう！' : 'A/D連打でもがいて脱出しよう！';
+    promptEl.style.display = 'block';
+  } else if(player.state==='captured'){
+    promptEl.textContent = '吊るされた！仲間の救出を待とう';
+    promptEl.style.display = 'block';
+  } else if(player.state==='downed'){
+    promptEl.textContent = 'ダウンした！這って逃げよう。仲間が起こしてくれる';
+    promptEl.style.display = 'block';
+  } else if(ctxAction && !interacting){
+    promptEl.textContent = ctxAction.label;
+    promptEl.style.display = 'block';
+  } else if(interact && !interacting){
+    promptEl.textContent = interact.kind==='rescue' ? holdLabel + 'で ' + interact.target.name + ' を救出'
+      : interact.kind==='revive' ? holdLabel + 'で ' + interact.target.name + ' を起こす'
+      : interact.kind==='heal' ? holdLabel + 'で ' + interact.target.name + ' を回復'
+      : holdLabel + 'で封印を解く';
+    promptEl.style.display = 'block';
+  } else if(gateOpen && isActive(player) &&
+      dist2d(player.x,player.z,nearestGate(player.x,player.z).x,nearestGate(player.x,player.z).z) < 10){
+    promptEl.textContent = '脱出ゲートへ！';
+    promptEl.style.display = 'block';
+  } else promptEl.style.display = 'none';
+}
+function lerpAngle(a, b, t){
+  var d = ((b - a + Math.PI*3) % (Math.PI*2)) - Math.PI;
+  return a + d*t;
+}
+function applySnapshots(now){
+  if(!NET.snaps.length) return;
+  var renderT = now - 120; // interpolation delay
+  var cur = NET.snaps[NET.snaps.length-1];
+  var prev = NET.snaps.length > 1 ? NET.snaps[NET.snaps.length-2] : cur;
+  var alpha = 1;
+  if(cur !== prev && cur.recv > prev.recv)
+    alpha = clamp((renderT - prev.recv) / (cur.recv - prev.recv), 0, 1);
+  var a = prev.data, b = cur.data;
+  NET.elapsed = b.elapsed;
+  unsealedCount = b.unsealed;
+  document.getElementById('stoneCount').textContent = '封印石 ' + unsealedCount + ' / ' + NEED;
+  if(b.gateOpen && !gateOpen){
+    gateOpen = true;
+    gates.forEach(function(g){
+      g.portalMat.color.setHex(0xffd98a); g.portalMat.opacity = 0.85;
+      g.glow.material.opacity = 0.8; g.light.intensity = 40;
+    });
+  }
+  survivors.forEach(function(s, i){
+    var sa = a.survivors[i], sb = b.survivors[i];
+    if(!sb) return;
+    s.x = sa.x + (sb.x-sa.x)*alpha;
+    s.z = sa.z + (sb.z-sa.z)*alpha;
+    if(!s.isPlayer) s.yaw = lerpAngle(sa.yaw, sb.yaw, alpha);
+    s.state = sb.state; s.moving = sb.moving; s.cursed = sb.cursed;
+    s.rescueTimer = sb.rescueTimer; s.bleedTimer = sb.bleedTimer;
+    s.struggle = sb.struggle;
+    s.rescueProgress = sb.rescueProgress; s.reviveProgress = sb.reviveProgress;
+    s.healProgress = sb.healProgress;
+    s.stamina = sb.stamina; s.exhausted = sb.exhausted;
+    s.abilityCd = sb.abilityCd; s.trapCd = sb.trapCd;
+    var newLocker = sb.locker >= 0 ? lockers[sb.locker] : null;
+    if(s.inLocker !== newLocker){
+      if(s.inLocker && s.inLocker.occupant === s) s.inLocker.occupant = null;
+      s.inLocker = newLocker;
+      if(newLocker){ newLocker.occupant = s; newLocker.doorT = 1; }
+    }
+    var newHook = sb.hook >= 0 ? hooks[sb.hook] : null;
+    if(s.hook !== newHook){
+      if(s.hook && s.hook.occupant === s) s.hook.occupant = null;
+      s.hook = newHook;
+      if(newHook) newHook.occupant = s;
+    }
+    s.vault = sb.vault ? (s.vault || {t:0,dur:0.7}) : null;
+    if(s.state==='escaped') s.mesh.grp.visible = false;
+  });
+  var ka = a.killer, kb = b.killer;
+  killer.x = ka.x + (kb.x-ka.x)*alpha;
+  killer.z = ka.z + (kb.z-ka.z)*alpha;
+  if(!localIsKiller) killer.yaw = lerpAngle(ka.yaw, kb.yaw, alpha);
+  killer.moving = kb.moving; killer.atkPhase = kb.atkPhase;
+  killer.stunT = kb.stunT; killer.flashT = kb.flashT;
+  killer.carrying = kb.carrying >= 0 ? survivors[kb.carrying] : null;
+  killer.action = kb.action;
+  killer.vault = kb.vault ? (killer.vault || {t:0,dur:1.8}) : null;
+  killer.teleportCd = kb.teleportCd;
+  stones.forEach(function(st, i){
+    var sb = b.stones[i];
+    if(!sb) return;
+    st.progress = sb.p;
+    if(sb.done && !st.done){
+      st.done = true;
+      st.monolith.material.emissive.setHex(0x8a5cf6);
+      st.monolith.material.emissiveIntensity = 0.35;
+      st.crystal.material.emissive.setHex(0xb18cff);
+      st.glow.material.color.setHex(0xb18cff);
+      st.light.color.setHex(0xb18cff);
+    }
+  });
+  pallets.forEach(function(p, i){
+    var st = b.pallets[i];
+    if(!st || p.state === st) return;
+    if(st === 'down'){
+      p.state = 'down'; p.animT = 0;
+      p.upGrp.visible = true; p.upGrp.rotation.x = 0;
+      p.downGrp.visible = false;
+    } else if(st === 'broken'){
+      p.state = 'broken';
+      p.upGrp.visible = false; p.downGrp.visible = false; p.debrisGrp.visible = true;
+    }
+  });
+  var trapSig = JSON.stringify(b.traps);
+  if(NET.trapSig !== trapSig){
+    NET.trapSig = trapSig;
+    traps.forEach(function(tr){ scene.remove(tr.mesh); });
+    traps = b.traps.map(function(pos){
+      var m = new THREE.Group();
+      var base = new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.65,0.12,10),
+        new THREE.MeshLambertMaterial({color:0x5a4632}));
+      base.position.y = 0.06; m.add(base);
+      var teeth = new THREE.Mesh(new THREE.TorusGeometry(0.45,0.07,6,14),
+        new THREE.MeshLambertMaterial({color:0xb8c2e0, emissive:0xffb35c, emissiveIntensity:0.35}));
+      teeth.rotation.x = Math.PI/2; teeth.position.y = 0.16; m.add(teeth);
+      m.position.set(pos[0], 0, pos[1]);
+      scene.add(m);
+      return {x:pos[0], z:pos[1], mesh:m, owner:null};
+    });
+  }
+}
+function applyEnd(data){
+  if(ended) return;
+  survivors.forEach(function(s, i){ if(data.states[i]) s.state = data.states[i]; });
+  unsealedCount = data.unsealed;
+  startTime = performance.now() - data.elapsed;
+  var victory, reason;
+  if(localIsKiller){
+    var dead = survivors.filter(function(s){ return s.state==='dead'; }).length;
+    victory = dead >= 3;
+    reason = '脱落 ' + dead + '人 / 脱出 ' + (4-dead) + '人';
+  } else {
+    victory = player.state === 'escaped';
+    reason = victory ? '脱出成功！' : '全員脱落…';
+  }
+  endMatch(victory, reason);
 }
 
 // ---------- main loop ----------
@@ -2870,7 +3799,9 @@ function animate(){
     }
   });
 
-  if(started && !ended){
+  if(started && !ended && NET.mode==='guest'){
+    guestFrame(dt, now, t);
+  } else if(started && !ended){
     timerEl.textContent = fmtTime(now - startTime);
 
     // per-survivor timers & curse
@@ -2889,7 +3820,7 @@ function animate(){
 
     // AI
     updateKiller(dt);
-    survivors.forEach(function(s){ if(!s.isPlayer) updateSurvivorCPU(s, dt); });
+    survivors.forEach(function(s){ if(!s.isPlayer && !s.human) updateSurvivorCPU(s, dt); });
 
     // ---- carried survivor follows killer + struggle ----
     if(killer.carrying && killer.carrying.state === 'carried'){
@@ -2897,7 +3828,7 @@ function animate(){
       carried.x = killer.x + Math.cos(killer.yaw) * 0.55;
       carried.z = killer.z - Math.sin(killer.yaw) * 0.55;
       carried.yaw = killer.yaw;
-      if(carried.isPlayer){
+      if(carried.isPlayer || carried.human){
         carried.struggle = Math.max(0, carried.struggle - CFG.struggleDecay * dt);
       } else {
         carried.struggle = Math.min(100, carried.struggle + CFG.struggleCpuRate * dt);
@@ -2905,10 +3836,65 @@ function animate(){
       if(carried.struggle >= 100) struggleEscape(carried);
     }
 
+    // ---- remote human survivors (host authoritative) ----
+    if(NET.mode==='host'){
+      survivors.forEach(function(s){
+        if(!s.human || s.isPlayer) return;
+        var inp = s.netInput || {mf:0,ms:0,yaw:s.yaw,dash:false,interact:false};
+        s.yaw = inp.yaw;
+        var rInteract = interactTargetFor(s);
+        s.netInteract = (inp.interact && rInteract && isActive(s)) ? rInteract : null;
+        s.netUnsealing = (s.netInteract && s.netInteract.kind==='unseal') ? s.netInteract.target : null;
+        var rmf = clamp(inp.mf||0,-1,1), rms = clamp(inp.ms||0,-1,1);
+        var rLen = Math.hypot(rmf,rms);
+        if(rLen > 1){ rmf/=rLen; rms/=rLen; rLen = 1; }
+        if(!(isActive(s) || s.state==='downed') || s.vault || s.inLocker){ rmf = 0; rms = 0; rLen = 0; }
+        var rDash = isActive(s) && inp.dash && rLen > 0.1 && !s.netInteract;
+        if(s.exhausted && s.stamina >= 25) s.exhausted = false;
+        var rDashing = rDash && !s.exhausted && s.stamina > 0;
+        if(rDashing){
+          s.stamina = Math.max(0, s.stamina - CFG.staminaDrain*dt);
+          s.staminaDelay = 0.8;
+          if(s.stamina <= 0) s.exhausted = true;
+        } else {
+          s.staminaDelay -= dt;
+          if(s.staminaDelay <= 0)
+            s.stamina = Math.min(CFG.staminaMax, s.stamina + CFG.staminaRegen*dt);
+        }
+        var rSpeed = s.state==='downed' ? CFG.downedSpeed
+          : (rDashing ? CFG.dashSpeed : CFG.walkSpeed) * speedMult(s) * (s.netInteract ? 0 : 1);
+        var rSin = Math.sin(s.yaw), rCos = Math.cos(s.yaw);
+        s.vx = (-rSin*rmf + rCos*rms) * rSpeed;
+        s.vz = (-rCos*rmf - rSin*rms) * rSpeed;
+        if(s.vault || s.inLocker){
+          s.moving = !!s.vault;
+        } else {
+          var rnp = collide(s.x + s.vx*dt, s.z + s.vz*dt, s.r);
+          s.moving = Math.hypot(rnp[0]-s.x, rnp[1]-s.z) > 0.001;
+          s.x = rnp[0]; s.z = rnp[1];
+        }
+        if(gateOpen && isActive(s)){
+          var rg = nearestGate(s.x, s.z);
+          if(dist2d(s.x,s.z,rg.x,rg.z) < 2.6) escapeSurvivor(s);
+        }
+      });
+      // remote human killer movement
+      if(killer.human && killer.human !== NET.clientId){
+        var kinp = killer.netInput || {mf:0,ms:0,yaw:killer.yaw};
+        killer.yaw = kinp.yaw;
+        killer.breakHeld = !!kinp.breakHeld;
+        applyKillerMovement(kinp.mf||0, kinp.ms||0, dt);
+      }
+    }
+
     // ---- player movement ----
     var interact = playerInteractTarget();
     var interacting = unsealHeld && interact && isActive(player);
     playerUnsealing = (interacting && interact.kind==='unseal') ? interact.target : null;
+    if(!localIsKiller){
+      player.netInteract = interacting ? interact : null;
+      player.netUnsealing = playerUnsealing;
+    }
     var mf = 0, ms = 0;
     if((isActive(player) || player.state === 'downed') && !player.vault && !player.inLocker){
       if(keys['KeyW'] || keys['ArrowUp']) mf += 1;
@@ -2921,7 +3907,7 @@ function animate(){
     }
     var mLen = Math.hypot(mf,ms);
     if(mLen > 1){ mf/=mLen; ms/=mLen; mLen = 1; }
-    var wantDash = isActive(player) && (keys['ShiftLeft'] || keys['ShiftRight'] || dashHeld) && mLen > 0.1 && !interacting;
+    var wantDash = !localIsKiller && isActive(player) && (keys['ShiftLeft'] || keys['ShiftRight'] || dashHeld) && mLen > 0.1 && !interacting;
     if(player.exhausted && player.stamina >= 25) player.exhausted = false;
     var dashing = wantDash && !player.exhausted && player.stamina > 0;
     if(dashing){
@@ -2933,7 +3919,8 @@ function animate(){
       if(player.staminaDelay <= 0)
         player.stamina = Math.min(CFG.staminaMax, player.stamina + CFG.staminaRegen*dt);
     }
-    var speed = player.state === 'downed' ? CFG.downedSpeed
+    var speed = localIsKiller ? killerMoveSpeed()
+      : player.state === 'downed' ? CFG.downedSpeed
       : (dashing ? CFG.dashSpeed : CFG.walkSpeed) * speedMult(player) * (interacting ? 0 : 1);
     var sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
     var vx = (-sin*mf + cos*ms) * speed;
@@ -2952,8 +3939,8 @@ function animate(){
     var contrib = {};
     survivors.forEach(function(s){
       var st = null;
-      if(s.isPlayer && playerUnsealing) st = playerUnsealing;
-      else if(!s.isPlayer && s.unsealingStone && isActive(s)) st = s.unsealingStone;
+      if((s.isPlayer || s.human) && s.netUnsealing) st = s.netUnsealing;
+      else if(!s.isPlayer && !s.human && s.unsealingStone && isActive(s)) st = s.unsealingStone;
       if(st && !st.done){
         if(!contrib[st.x+','+st.z]) contrib[st.x+','+st.z] = {stone:st, rates:[]};
         contrib[st.x+','+st.z].rates.push(unsealMult(s));
@@ -2974,8 +3961,8 @@ function animate(){
         var rate = 0;
         survivors.forEach(function(helper){
           if(helper === target || !isActive(helper)) return;
-          var helping = helper.isPlayer
-            ? (interacting && interact.kind==='rescue' && interact.target===target)
+          var helping = (helper.isPlayer || helper.human)
+            ? (helper.netInteract && helper.netInteract.kind==='rescue' && helper.netInteract.target===target)
             : (helper.interacting && helper.interacting.kind==='rescue' && helper.interacting.target===target);
           if(helping) rate += helper.role.id==='healer' ? 2 : 1;
         });
@@ -2994,8 +3981,8 @@ function animate(){
         var vrate = 0;
         survivors.forEach(function(helper){
           if(helper === target || !isActive(helper)) return;
-          var helping = helper.isPlayer
-            ? (interacting && interact.kind==='revive' && interact.target===target)
+          var helping = (helper.isPlayer || helper.human)
+            ? (helper.netInteract && helper.netInteract.kind==='revive' && helper.netInteract.target===target)
             : (helper.interacting && helper.interacting.kind==='revive' && helper.interacting.target===target);
           if(helping) vrate += helper.role.id==='healer' ? 2 : 1;
         });
@@ -3016,8 +4003,8 @@ function animate(){
         var hrate = 0;
         survivors.forEach(function(helper){
           if(helper === target || !isActive(helper)) return;
-          var helping = helper.isPlayer
-            ? (interacting && interact.kind==='heal' && interact.target===target)
+          var helping = (helper.isPlayer || helper.human)
+            ? (helper.netInteract && helper.netInteract.kind==='heal' && helper.netInteract.target===target)
             : (helper.interacting && helper.interacting.kind==='heal' && helper.interacting.target===target);
           if(helping) hrate += helper.role.id==='healer' ? 2 : 1;
           // healer aura: slow auto-heal nearby
@@ -3102,8 +4089,39 @@ function animate(){
     }
     var holdLabel = isTouch ? '「解く」長押し' : 'E長押し';
     var ctxAction = playerContextAction();
+    if(localIsKiller){
+      if(killer.action){
+        progressWrap.style.display = 'block';
+        progressLabel.textContent = killer.action.kind==='break' ? '板を破壊中…' : 'ロッカーを開けている…';
+        progressFill.style.width = (killer.action.t/killer.action.dur*100) + '%';
+      } else if(killer.carrying){
+        progressWrap.style.display = 'block';
+        progressLabel.textContent = 'もがきゲージ';
+        progressFill.style.width = killer.carrying.struggle + '%';
+      } else progressWrap.style.display = 'none';
+      var kPrompt = '';
+      if(!isTouch && document.pointerLockElement !== renderer.domElement && !fallbackLook)
+        kPrompt = 'クリックで視点操作に戻る';
+      else if(killer.carrying) kPrompt = 'フックに近づくと吊るせる';
+      else if(killerVaultTarget()) kPrompt = (isTouch?'「板」ボタン':'Space') + 'で乗り越える' +
+        (killerNearDownPallet() ? ' / ' + (isTouch?'「解く」長押し':'Space長押し') + 'で板を破壊' : '');
+      else if(nearestLocker(killer.x,killer.z,CFG.lockerUseRange,false))
+        kPrompt = (isTouch?'「ロッカー」ボタン':'E') + 'でロッカーを開ける';
+      else kPrompt = isTouch ? '「押す」で攻撃' : '左クリック / Fで攻撃' +
+        (killer.type==='knight' ? '　Qで瞬間移動' : '');
+      promptEl.textContent = kPrompt;
+      promptEl.style.display = kPrompt ? 'block' : 'none';
+      if(isTouch){
+        var kab = document.getElementById('actionBtn'), klb = document.getElementById('lockerBtn');
+        if(killerVaultTarget()){ kab.textContent = '乗り越える'; kab.style.display = 'flex'; }
+        else kab.style.display = 'none';
+        if(nearestLocker(killer.x,killer.z,CFG.lockerUseRange,false)){
+          klb.textContent = '開ける'; klb.style.display = 'flex';
+        } else klb.style.display = 'none';
+      }
+    }
     document.getElementById('lockerView').style.display = player.inLocker ? 'block' : 'none';
-    if(isTouch){
+    if(isTouch && !localIsKiller){
       var ab = document.getElementById('actionBtn'), lb = document.getElementById('lockerBtn');
       if(ctxAction && (ctxAction.kind==='dropPallet' || ctxAction.kind==='vaultPallet' || ctxAction.kind==='vaultWindow')){
         ab.textContent = ctxAction.kind==='dropPallet' ? '板を倒す' : '乗り越える';
@@ -3114,7 +4132,9 @@ function animate(){
         lb.style.display = 'flex';
       } else lb.style.display = 'none';
     }
-    if(!isTouch && document.pointerLockElement !== renderer.domElement && !fallbackLook){
+    if(localIsKiller){
+      // prompt handled above
+    } else if(!isTouch && document.pointerLockElement !== renderer.domElement && !fallbackLook){
       promptEl.textContent = 'クリックで視点操作に戻る';
       promptEl.style.display = 'block';
     } else if(player.state==='carried'){
@@ -3144,11 +4164,15 @@ function animate(){
     }
 
     // player escape
-    if(gateOpen && isActive(player)){
+    if(!localIsKiller && gateOpen && isActive(player)){
       var pg = nearestGate(player.x, player.z);
       if(dist2d(player.x,player.z,pg.x,pg.z) < 2.6) escapeSurvivor(player);
     }
     updateHud(t);
+    if(NET.mode==='host'){
+      NET.snapTimer -= dt;
+      if(NET.snapTimer <= 0){ NET.snapTimer = 1/12; sendSnapshot(); }
+    }
   }
 
   // ---- sync meshes ----
@@ -3227,7 +4251,8 @@ function animate(){
   }
 
   if(player){
-    var eyeH = player.state==='downed' ? 0.5
+    var eyeH = localIsKiller ? 1.85
+      : player.state==='downed' ? 0.5
       : player.state==='carried' ? 1.95
       : player.state==='captured' ? 1.9 : 1.7;
     if(player.vault) eyeH += Math.sin(Math.PI * Math.min(1, player.vault.t/player.vault.dur)) * 0.45;
