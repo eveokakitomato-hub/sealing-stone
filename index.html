@@ -60,6 +60,7 @@
 <div class="touchBtn" id="dashBtn">ダッシュ</div>
 <div id="overlay">
   <h1>封印石プロトタイプ</h1>
+  <p style="font-size:12px;color:#7d8cbd">試作 v4</p>
   <p>封印石を5個解いて、脱出ゲートから逃げよう。<br>
   石のそばで長押しすると封印が解けていく。<br>
   途中で出るタイミング判定は、針が黄色いゾーンに来たら押す！</p>
@@ -252,25 +253,32 @@ addEventListener('keyup', function(e){
 // pointer-lock look: cursor fully hidden, mouse move = look.
 // Falls back to drag look when pointer lock is unavailable.
 var dragging = false, dragLX = 0, dragLY = 0;
+var fallbackLook = false; // cursor hidden + mouse-move look, when pointer lock is unavailable
 function lockPointer(){
   if(isTouch) return;
+  fallbackLook = true; // until lock confirms, hide cursor and look by movement
+  setCursorVisible(false);
   try {
-    var p = renderer.domElement.requestPointerLock({unadjustedMovement:true});
-    if(p && p.catch) p.catch(function(){
-      try { renderer.domElement.requestPointerLock(); } catch(e){}
-    });
-  } catch(e){
-    try { renderer.domElement.requestPointerLock(); } catch(e2){}
-  }
+    var p = renderer.domElement.requestPointerLock();
+    if(p && p.catch) p.catch(function(){ /* keep fallbackLook */ });
+  } catch(e){ /* keep fallbackLook */ }
 }
 renderer.domElement.addEventListener('click', function(){
   if(started && !cleared && document.pointerLockElement !== renderer.domElement) lockPointer();
 });
 document.addEventListener('pointerlockchange', function(){
   if(document.pointerLockElement === renderer.domElement){
+    fallbackLook = false;
     setCursorVisible(false);
   } else if(started && !cleared){
-    pokeCursor();
+    fallbackLook = true;
+    setCursorVisible(false);
+  }
+});
+addEventListener('keydown', function(e){
+  if(e.code === 'Escape' && fallbackLook){
+    fallbackLook = false;
+    setCursorVisible(true);
   }
 });
 var cursorTimer = null;
@@ -291,9 +299,9 @@ renderer.domElement.addEventListener('mousedown', function(e){
   dragging = true; dragLX = e.clientX; dragLY = e.clientY;
 });
 addEventListener('mousemove', function(e){
-  if(document.pointerLockElement === renderer.domElement){
-    player.yaw -= e.movementX * 0.0022;
-    player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - e.movementY * 0.0022));
+  if(document.pointerLockElement === renderer.domElement || (fallbackLook && started && !cleared)){
+    player.yaw -= (e.movementX || 0) * 0.0022;
+    player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - (e.movementY || 0) * 0.0022));
   } else if(dragging){
     setCursorVisible(false);
     clearTimeout(cursorTimer);
@@ -304,7 +312,7 @@ addEventListener('mousemove', function(e){
     pokeCursor();
   }
 });
-addEventListener('mouseup', function(){ dragging = false; pokeCursor(); });
+addEventListener('mouseup', function(){ dragging = false; if(!fallbackLook) pokeCursor(); });
 
 // touch controls
 var joy = {active:false, id:null, dx:0, dy:0};
@@ -565,7 +573,7 @@ function animate(){
     }
 
     // prompt
-    if(!isTouch && document.pointerLockElement !== renderer.domElement){
+    if(!isTouch && document.pointerLockElement !== renderer.domElement && !fallbackLook){
       promptEl.textContent = 'クリックで視点操作に戻る';
       promptEl.style.display = 'block';
     } else if(nearStone && !unsealing){
@@ -581,6 +589,7 @@ function animate(){
     // clear check
     if(gateOpen && Math.abs(player.x-gatePos.x) < 2.0 && player.z < gatePos.z + 1.6){
       cleared = true;
+      fallbackLook = false;
       setCursorVisible(true);
       if(document.pointerLockElement) document.exitPointerLock();
       var ov = document.getElementById('overlay');
