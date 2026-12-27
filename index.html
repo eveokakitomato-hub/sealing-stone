@@ -15,6 +15,7 @@
   .partyRow { background:rgba(10,14,30,.65); border:1px solid rgba(140,160,255,.3); border-radius:10px; padding:5px 12px; color:#dfe6ff; font-size:13px; font-weight:700; min-width:168px; }
   .partyRow .st-normal { color:#9fe8a8; } .partyRow .st-injured { color:#ffb35c; }
   .partyRow .st-captured { color:#ff7b7b; } .partyRow .st-dead { color:#8a93ad; } .partyRow .st-escaped { color:#ffd98a; }
+  .partyRow .st-downed { color:#ff5c5c; }
   #prompt { position:fixed; left:50%; bottom:26%; transform:translateX(-50%); color:#fff; background:rgba(10,14,30,.7); border:1px solid rgba(160,180,255,.4); border-radius:10px; padding:8px 18px; font-size:16px; font-weight:700; display:none; z-index:10; pointer-events:none; text-align:center; }
   #progressWrap { position:fixed; left:50%; bottom:19%; transform:translateX(-50%); width:min(420px,80vw); display:none; z-index:10; pointer-events:none; }
   #progressLabel { color:#cfe0ff; text-align:center; font-size:14px; font-weight:700; margin-bottom:6px; text-shadow:0 1px 4px #000; }
@@ -94,7 +95,7 @@
   <h1>封印石</h1>
   <p>1対4 非対称対戦（CPUキラー戦）<br>
   仲間3人と協力して封印石を5個解き、脱出ゲートから逃げよう。<br>
-  キラーに2回攻撃されると捕まってしまう。仲間を助け合おう。</p>
+  キラーに2回攻撃されるとダウンして這いずり移動になる。担がれてフックに吊るされる前に、仲間に起こしてもらおう。担がれたらA/D連打でもがいて脱出できる。</p>
   <h2>あなたの役を選ぶ</h2>
   <div class="selGrid" id="roleGrid"></div>
   <h2>キラーを選ぶ</h2>
@@ -121,6 +122,15 @@ var CFG = {
   multiBonus: 0.6,         // 2人目以降の貢献倍率
   cpuUnsealMult: 1.0,     // CPUの解く速度倍率
   rescueTime: 2,           // 救出にかかる秒数
+  reviveTime: 3,           // ダウンした仲間を起こす秒数
+  downedSpeed: 1.2,        // ダウン中の這いずり速度
+  bleedTimer: 90,          // ダウン放置の出血制限時間
+  captureRange: 1.6,       // キラーがダウン中の相手を担ぎ上げる距離
+  carrySpeedMult: 0.85,    // 担いでいる間のキラー移動倍率
+  hangRange: 1.9,          // フックに吊るせる距離
+  strugglePress: 4.5,      // もがき: A/D連打1回あたりのゲージ増加
+  struggleDecay: 5,        // もがき: ゲージの自然減少/秒
+  struggleCpuRate: 6.5,    // もがき: CPUのゲージ増加/秒
   healTime: 6,             // 回復にかかる秒数
   captureTimer1: 60,       // 1回目の捕獲の救出待ち制限時間
   captureTimer2: 40,       // 2回目の捕獲の救出待ち制限時間
@@ -137,7 +147,9 @@ var CFG = {
   blindStun: 4, blindCd: 30, blindRange: 10.5,
   teleportCd: 18, teleportDist: 11,
   curseRadius: 9, curseMult: 0.75,
-  warnRadius: 22, warnRadiusScout: 32
+  warnRadius: 22, warnRadiusScout: 32,
+  skillCheckInterval: 5,   // スキルチェック判定間隔（秒）
+  skillCheckChance: 0.5    // 判定ごとにスキルチェックが発生する確率
 };
 
 var ROLES = [
@@ -305,6 +317,28 @@ gateGlow.position.y = 2.8; gateGlow.scale.set(11,11,1); gateGrp.add(gateGlow);
 var gateLight = new THREE.PointLight(0xffd98a, 0, 18, 1.8);
 gateLight.position.set(0,3,2); gateGrp.add(gateLight);
 scene.add(gateGrp);
+
+// ---------- hooks （吊り場所） ----------
+var hookPositions = [[-20,-22],[20,-14],[-26,-8],[27,8],[-18,20],[10,26]];
+var hooks = hookPositions.map(function(p){
+  var grp = new THREE.Group(); grp.position.set(p[0],0,p[1]);
+  var post = new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.45,3.6,8), darkMat);
+  post.position.y = 1.8; grp.add(post);
+  var cross = new THREE.Mesh(new THREE.BoxGeometry(0.28,0.28,1.7), darkMat);
+  cross.position.set(0,3.55,0.55); grp.add(cross);
+  var hookMesh = new THREE.Mesh(new THREE.TorusGeometry(0.34,0.07,8,16,Math.PI*1.25),
+    new THREE.MeshLambertMaterial({color:0xb8c2e0, emissive:0xff4444, emissiveIntensity:0.35}));
+  hookMesh.position.set(0,3.15,1.25);
+  hookMesh.rotation.z = Math.PI*0.85;
+  grp.add(hookMesh);
+  var base = new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.1,0.4,8), darkMat);
+  base.position.y = 0.2; grp.add(base);
+  var glow = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xff5555,transparent:true,opacity:0.3,depthWrite:false}));
+  glow.position.y = 3.0; glow.scale.set(3.4,3.4,1); grp.add(glow);
+  scene.add(grp);
+  colliders.push({minX:p[0]-0.55,maxX:p[0]+0.55,minZ:p[1]-0.55,maxZ:p[1]+0.55,h:3.6});
+  return {x:p[0], z:p[1], grp:grp, glow:glow, occupant:null};
+});
 
 // ---------- character meshes ----------
 function makeLabel(text, colorCss){
@@ -615,11 +649,20 @@ function moveToward(e, tx, tz, speed, dt){
 var keys = {};
 var started = false, ended = false, startTime = 0;
 var unsealHeld = false, dashHeld = false;
+var lastStruggleKey = null;
+function strugglePress(code){
+  if(!player || player.state !== 'carried') return;
+  if(code && code === lastStruggleKey) return; // must alternate A/D
+  lastStruggleKey = code;
+  player.struggle = Math.min(100, player.struggle + CFG.strugglePress);
+  if(player.struggle >= 100) struggleEscape(player);
+}
 addEventListener('keydown', function(e){
   keys[e.code] = true;
   if(e.code === 'KeyE') unsealHeld = true;
   if(e.code === 'Space'){ e.preventDefault(); if(!e.repeat) pressTiming(); }
   if(e.code === 'KeyF' && !e.repeat) useAbility();
+  if((e.code === 'KeyA' || e.code === 'KeyD') && !e.repeat) strugglePress(e.code);
 });
 addEventListener('keyup', function(e){
   keys[e.code] = false;
@@ -699,7 +742,9 @@ function bindHold(id, on, off){
 bindHold('unsealBtn', function(){ unsealHeld = true; }, function(){ unsealHeld = false; });
 bindHold('dashBtn', function(){ dashHeld = true; }, function(){ dashHeld = false; });
 document.getElementById('timingBtn').addEventListener('touchstart', function(e){
-  e.preventDefault(); pressTiming();
+  e.preventDefault();
+  if(player && player.state === 'carried') strugglePress(null);
+  else pressTiming();
 }, {passive:false});
 document.getElementById('abilityBtn').addEventListener('touchstart', function(e){
   e.preventDefault(); useAbility();
@@ -834,7 +879,7 @@ function makeSurvivor(name, role, isPlayer, x, z){
     name:name, role:role, isPlayer:!!isPlayer,
     x:x, z:z, yaw:0, pitch:0, r:0.55,
     state:'normal', capturedCount:0, rescueTimer:0,
-    rescueProgress:0, healProgress:0,
+    rescueProgress:0, healProgress:0, bleedTimer:0, reviveProgress:0, struggle:0, hook:null,
     hasteT:0, immuneT:0, cursed:false,
     stamina:CFG.staminaMax, staminaDelay:0, exhausted:false,
     abilityCd:0, trapCd:0,
@@ -864,7 +909,7 @@ function setupMatch(){
     x:6, z:-22, yaw:0, r:0.65, mesh:km, moving:false, walkPhase:0,
     mode:'patrol', target:null, lastSeenX:0, lastSeenZ:0, loseT:0,
     patrolX:0, patrolZ:-14, waitT:0, investigate:null,
-    atkPhase:'none', atkT:0, atkCd:0, stunT:0, teleportCd:6, flashT:0
+    atkPhase:'none', atkT:0, atkCd:0, stunT:0, teleportCd:6, flashT:0, carrying:null
   };
   buildPartyHud();
 }
@@ -882,14 +927,64 @@ function buildPartyHud(){
 }
 
 // ---------- status changes ----------
-function captureSurvivor(s){
+function downSurvivor(s){
+  s.state = 'downed';
+  s.bleedTimer = CFG.bleedTimer;
+  s.reviveProgress = 0;
+  s.healProgress = 0;
+  s.ai.mode = 'downed';
+  s.ai.thinkT = 0;
+  if(s.isPlayer) toast('ダウンした！這って逃げよう。仲間が起こしてくれる', '#ff5c5c');
+  else toast(s.name + '（' + s.role.name + '）がダウンした！', '#ff5c5c');
+}
+function pickupSurvivor(s){
+  s.state = 'carried';
+  s.struggle = 0;
+  s.ai.mode = 'carried';
+  killer.carrying = s;
+  if(s.isPlayer) toast('担がれた！A/D連打でもがいて脱出しよう', '#ff5c5c');
+  else toast(s.name + '（' + s.role.name + '）が担がれた！', '#ff5c5c');
+}
+function dropSurvivor(s){
+  // killer stunned or struggle escape: back to downed (struggle escape handled separately)
+  s.state = 'downed';
+  s.bleedTimer = Math.max(s.bleedTimer, 20);
+  s.reviveProgress = 0;
+  s.struggle = 0;
+  s.ai.mode = 'downed'; s.ai.thinkT = 0;
+  var np = collide(s.x, s.z, s.r);
+  s.x = np[0]; s.z = np[1];
+  if(killer.carrying === s) killer.carrying = null;
+}
+function struggleEscape(s){
+  s.state = 'injured';
+  s.healProgress = 0;
+  s.struggle = 0;
+  s.immuneT = CFG.immuneTime;
+  s.hasteT = CFG.hasteTime;
+  s.ai.mode = 'idle'; s.ai.thinkT = 0;
+  var np = collide(s.x, s.z, s.r);
+  s.x = np[0]; s.z = np[1];
+  if(killer.carrying === s) killer.carrying = null;
+  killer.atkPhase = 'recover';
+  killer.atkT = Math.max(killer.atkT, 1.2);
+  toast(s.isPlayer ? 'もがいて脱出した！逃げよう' : s.name + ' がもがいて脱出した！', '#9fe8a8');
+}
+function hangSurvivor(s, hook){
   s.state = 'captured';
+  s.hook = hook;
+  hook.occupant = s;
+  s.x = hook.x; s.z = hook.z + 1.25;
+  s.yaw = 0;
   s.rescueProgress = 0;
+  s.reviveProgress = 0;
+  s.struggle = 0;
   s.rescueTimer = s.capturedCount === 0 ? CFG.captureTimer1 : CFG.captureTimer2;
   s.capturedCount++;
   s.ai.mode = 'captured';
-  if(s.isPlayer) toast('捕まった！仲間の救出を待とう', '#ff7b7b');
-  else toast(s.name + '（' + s.role.name + '）が捕まった！', '#ff7b7b');
+  if(killer.carrying === s) killer.carrying = null;
+  if(s.isPlayer) toast('フックに吊るされた！仲間の救出を待とう', '#ff7b7b');
+  else toast(s.name + '（' + s.role.name + '）が吊るされた！', '#ff7b7b');
 }
 function hitSurvivor(s){
   if(!isActive(s) || s.immuneT > 0) return false;
@@ -900,12 +995,22 @@ function hitSurvivor(s){
     if(s.isPlayer) toast('攻撃を受けた！負傷した', '#ffb35c');
     return 'injured';
   } else {
-    captureSurvivor(s);
-    return 'captured';
+    downSurvivor(s);
+    return 'downed';
   }
+}
+function reviveSurvivor(s){
+  s.state = 'injured';
+  s.healProgress = 0;
+  s.reviveProgress = 0;
+  s.immuneT = CFG.immuneTime;
+  s.hasteT = CFG.hasteTime;
+  s.ai.mode = 'idle'; s.ai.thinkT = 0;
+  toast(s.isPlayer ? '起こしてもらった！逃げよう' : s.name + ' を起こした！', '#9fe8a8');
 }
 function rescueSurvivor(s){
   s.state = 'injured';
+  if(s.hook){ s.hook.occupant = null; s.hook = null; }
   s.healProgress = 0;
   s.rescueProgress = 0;
   s.immuneT = CFG.immuneTime;
@@ -915,6 +1020,8 @@ function rescueSurvivor(s){
 }
 function killSurvivor(s){
   s.state = 'dead';
+  if(s.hook){ s.hook.occupant = null; s.hook = null; }
+  if(killer && killer.carrying === s) killer.carrying = null;
   s.ai.mode = 'dead';
   toast(s.isPlayer ? '脱落してしまった…' : s.name + '（' + s.role.name + '）が脱落した', '#8a93ad');
   if(s.isPlayer) endMatch(false, 'あなたは脱落した');
@@ -987,6 +1094,7 @@ function tryBlind(s){
   if(!losClear(s.x,s.z,killer.x,killer.z)) return false;
   killer.stunT = Math.max(killer.stunT, CFG.blindStun);
   killer.mode = 'stun';
+  if(killer.carrying) dropSurvivor(killer.carrying);
   s.abilityCd = CFG.blindCd;
   toast('目くらまし成功！キラーが止まった', '#a8e063');
   return true;
@@ -1051,6 +1159,7 @@ function updateKiller(dt){
     if(dist2d(k.x,k.z,tr.x,tr.z) < 1.35 && k.stunT <= 0){
       k.stunT = CFG.trapStun;
       k.mode = 'stun';
+      if(k.carrying) dropSurvivor(k.carrying);
       scene.remove(tr.mesh);
       traps.splice(ti,1);
       toast('罠にかかった！キラーが止まった', '#ffb35c');
@@ -1086,6 +1195,61 @@ function updateKiller(dt){
   }
 
   var speed = k.def.speed;
+
+  // carrying: head to nearest free hook and hang the survivor
+  if(k.carrying){
+    var carried = k.carrying;
+    if(carried.state !== 'carried'){ k.carrying = null; }
+    else {
+      var freeHooks = hooks.filter(function(h){ return !h.occupant; });
+      if(freeHooks.length){
+        freeHooks.sort(function(a,b){
+          return dist2d(k.x,k.z,a.x,a.z) - dist2d(k.x,k.z,b.x,b.z);
+        });
+        var hook = freeHooks[0];
+        if(dist2d(k.x,k.z,hook.x,hook.z) < CFG.hangRange && k.atkPhase === 'none'){
+          hangSurvivor(carried, hook);
+          k.atkPhase = 'recover';
+          k.atkT = CFG.atkRecoverCapture;
+          k.moving = false;
+        } else if(k.atkPhase !== 'none'){
+          k.atkT -= dt;
+          if(k.atkT <= 0){ k.atkPhase = 'none'; k.atkCd = 0.35; }
+          k.moving = false;
+        } else {
+          moveToward(k, hook.x, hook.z + 0.6, speed * CFG.carrySpeedMult, dt);
+        }
+        return;
+      }
+      // no free hook (should not happen with 6 hooks): keep carrying, patrol slowly
+      moveToward(k, k.patrolX, k.patrolZ, speed * CFG.carrySpeedMult, dt);
+      return;
+    }
+  }
+
+  // pick up a downed survivor (unless busy chasing someone close)
+  var downedList = survivors.filter(function(s){ return s.state==='downed'; });
+  var chaseClose = k.mode==='chase' && k.target && isActive(k.target) &&
+    dist2d(k.x,k.z,k.target.x,k.target.z) < 7;
+  if(downedList.length && !chaseClose && k.atkPhase === 'none'){
+    downedList.sort(function(a,b){
+      return dist2d(k.x,k.z,a.x,a.z) - dist2d(k.x,k.z,b.x,b.z);
+    });
+    var prey = downedList[0];
+    var dPrey = dist2d(k.x,k.z,prey.x,prey.z);
+    if(dPrey < CFG.captureRange){
+      pickupSurvivor(prey);
+      k.atkPhase = 'recover';
+      k.atkT = 0.8; // pickup motion
+      k.moving = false;
+      if(k.target && !isActive(k.target)) k.target = null;
+    } else {
+      k.yaw = angleLerp(k.yaw, Math.atan2(prey.x-k.x, prey.z-k.z), dt*7);
+      moveToward(k, prey.x, prey.z, speed, dt);
+    }
+    return;
+  }
+
   if(k.mode === 'chase' && k.target && isActive(k.target)){
     var t = k.target;
     var d = dist2d(k.x,k.z,t.x,t.z);
@@ -1127,7 +1291,7 @@ function updateKiller(dt){
           var result = null;
           if(dNow < CFG.atkHitRange && angDiff < 1.25) result = hitSurvivor(t);
           k.atkPhase = 'recover';
-          k.atkT = result === 'captured' ? CFG.atkRecoverCapture
+          k.atkT = result === 'downed' ? CFG.atkRecoverCapture
                  : result === 'injured' ? CFG.atkRecoverHit : CFG.atkRecoverMiss;
           if(!result && t.isPlayer) toast('キラーの攻撃をかわした！', '#9fe8a8');
         }
@@ -1171,7 +1335,8 @@ function designatedRescuer(captured){
   var best = null, bestD = 1e9;
   survivors.forEach(function(s){
     if(s.isPlayer || !isActive(s)) return;
-    if(s.ai.rescueFor && s.ai.rescueFor !== captured && s.ai.rescueFor.state === 'captured') return;
+    if(s.ai.rescueFor && s.ai.rescueFor !== captured &&
+       (s.ai.rescueFor.state === 'captured' || s.ai.rescueFor.state === 'downed')) return;
     if(killer.target === s && killer.mode === 'chase') return;
     var d = dist2d(s.x,s.z,captured.x,captured.z);
     if(d < bestD){ bestD = d; best = s; }
@@ -1197,8 +1362,9 @@ function cpuThink(s){
   if(chased || dKiller < 14){
     ai.mode = 'flee'; ai.fleeT = 1.2; return;
   }
-  // rescue duty
-  var capturedList = survivors.filter(function(o){ return o.state==='captured'; });
+  // rescue duty: hooked first, then downed (revive)
+  var capturedList = survivors.filter(function(o){ return o.state==='captured'; })
+    .concat(survivors.filter(function(o){ return o.state==='downed'; }));
   for(var i=0;i<capturedList.length;i++){
     if(designatedRescuer(capturedList[i]) === s){
       ai.mode = 'rescue'; ai.target = capturedList[i]; ai.rescueFor = capturedList[i];
@@ -1228,6 +1394,29 @@ function cpuThink(s){
 }
 function updateSurvivorCPU(s, dt){
   var ai = s.ai;
+  s.unsealingStone = null;
+  s.interacting = null;
+  if(s.state === 'downed'){
+    // crawl away from the killer; if far enough, crawl toward nearest active ally
+    ai.thinkT -= dt;
+    if(ai.thinkT <= 0){
+      ai.thinkT = 0.6;
+      var dK = dist2d(s.x,s.z,killer.x,killer.z);
+      if(dK < 20){
+        var ang = Math.atan2(s.x-killer.x, s.z-killer.z) + (Math.random()*0.7-0.35);
+        ai.tx = clamp(s.x + Math.sin(ang)*14, -29, 29);
+        ai.tz = clamp(s.z + Math.cos(ang)*14, -29, 29);
+      } else {
+        var allies = survivors.filter(function(o){ return o!==s && isActive(o); });
+        if(allies.length){
+          allies.sort(function(a,b){ return dist2d(s.x,s.z,a.x,a.z)-dist2d(s.x,s.z,b.x,b.z); });
+          ai.tx = allies[0].x; ai.tz = allies[0].z;
+        } else { ai.tx = s.x; ai.tz = s.z; }
+      }
+    }
+    moveToward(s, ai.tx, ai.tz, CFG.downedSpeed, dt);
+    return;
+  }
   if(!isActive(s)){ s.moving = false; return; }
   ai.thinkT -= dt;
   var dKiller = dist2d(s.x,s.z,killer.x,killer.z);
@@ -1241,8 +1430,6 @@ function updateSurvivorCPU(s, dt){
   }
   var walk = CFG.walkSpeed * speedMult(s);
   var flee = CFG.cpuFleeSpeed * speedMult(s);
-  s.unsealingStone = null;
-  s.interacting = null;
 
   if(ai.mode === 'flee'){
     ai.fleeT -= dt;
@@ -1259,11 +1446,13 @@ function updateSurvivorCPU(s, dt){
     if(ai.fleeT <= 0 && dKiller > 17 && !chased){ ai.mode = 'idle'; ai.thinkT = 0; }
     return;
   }
-  if(ai.mode === 'rescue' && ai.target && ai.target.state === 'captured'){
+  if(ai.mode === 'rescue' && ai.target &&
+     (ai.target.state === 'captured' || ai.target.state === 'downed')){
     var cap = ai.target;
     var dCap = dist2d(s.x,s.z,cap.x,cap.z);
+    var remainT = cap.state === 'captured' ? cap.rescueTimer : cap.bleedTimer;
     var kNearCap = dist2d(killer.x,killer.z,cap.x,cap.z) < 9 && killer.mode !== 'stun';
-    if(kNearCap && cap.rescueTimer > 14 && dCap > 11){
+    if(kNearCap && remainT > 14 && dCap > 11){
       // hover at safe distance until killer leaves
       var ang2 = Math.atan2(s.x-cap.x, s.z-cap.z);
       moveToward(s, cap.x + Math.sin(ang2)*12, cap.z + Math.cos(ang2)*12, walk, dt);
@@ -1274,7 +1463,7 @@ function updateSurvivorCPU(s, dt){
     } else {
       s.moving = false;
       s.yaw = angleLerp(s.yaw, Math.atan2(cap.x-s.x, cap.z-s.z), dt*6);
-      s.interacting = {kind:'rescue', target:cap};
+      s.interacting = {kind: cap.state==='captured' ? 'rescue' : 'revive', target:cap};
     }
     return;
   }
@@ -1333,6 +1522,14 @@ function playerInteractTarget(){
   best = null; bestD = 2.9;
   for(i=0;i<survivors.length;i++){
     s = survivors[i];
+    if(s===player || s.state!=='downed') continue;
+    var d1 = dist2d(player.x,player.z,s.x,s.z);
+    if(d1 < bestD){ bestD = d1; best = s; }
+  }
+  if(best) return {kind:'revive', target:best};
+  best = null; bestD = 2.9;
+  for(i=0;i<survivors.length;i++){
+    s = survivors[i];
     if(s===player || s.state!=='injured') continue;
     var d2 = dist2d(player.x,player.z,s.x,s.z);
     if(d2 < bestD){ bestD = d2; best = s; }
@@ -1348,6 +1545,7 @@ function playerInteractTarget(){
   return null;
 }
 var playerUnsealing = null;
+var prevPlayerUnsealing = null;
 function pressTiming(){
   if(!started || ended || !sc.active || !playerUnsealing) return;
   var a = ((sc.angle % 360) + 360) % 360;
@@ -1363,7 +1561,7 @@ function pressTiming(){
     skillFail(playerUnsealing);
   }
   sc.active = false;
-  sc.nextIn = 3.5 + Math.random()*3.5;
+  sc.nextIn = CFG.skillCheckInterval;
   document.getElementById('skillCheck').style.display = 'none';
 }
 function skillFail(st){
@@ -1383,7 +1581,9 @@ function skillFail(st){
 function stateLabel(s){
   if(s.state==='escaped') return '脱出';
   if(s.state==='dead') return '脱落';
-  if(s.state==='captured') return '捕獲中';
+  if(s.state==='captured') return '吊るされたまま未脱出';
+  if(s.state==='carried') return '担がれたまま未脱出';
+  if(s.state==='downed') return 'ダウンのまま未脱出';
   if(s.state==='injured') return '負傷のまま未脱出';
   return '未脱出';
 }
@@ -1450,7 +1650,9 @@ function updateHud(t){
     var label, cls;
     if(s.state==='normal'){ label='通常'; cls='st-normal'; }
     else if(s.state==='injured'){ label='負傷'; cls='st-injured'; }
-    else if(s.state==='captured'){ label='捕獲中 残り' + Math.ceil(s.rescueTimer) + '秒'; cls='st-captured'; }
+    else if(s.state==='downed'){ label='ダウン 残り' + Math.ceil(s.bleedTimer) + '秒'; cls='st-downed'; }
+    else if(s.state==='carried'){ label='担がれ中'; cls='st-downed'; }
+    else if(s.state==='captured'){ label='吊るされ中 残り' + Math.ceil(s.rescueTimer) + '秒'; cls='st-captured'; }
     else if(s.state==='dead'){ label='脱落'; cls='st-dead'; }
     else { label='脱出'; cls='st-escaped'; }
     s.hudRow.innerHTML = s.name + '（' + s.role.name + '） <span class="' + cls + '">' + label + '</span>';
@@ -1458,7 +1660,7 @@ function updateHud(t){
   // killer warning
   var dK = dist2d(player.x,player.z,killer.x,killer.z);
   var warnR = player.role.id==='scout' ? CFG.warnRadiusScout : CFG.warnRadius;
-  if(isActive(player) || player.state==='captured'){
+  if(isActive(player) || player.state==='captured' || player.state==='downed' || player.state==='carried'){
     var inten = clamp(1 - dK/warnR, 0, 1);
     var pulse = 0.6 + 0.4*Math.sin(t*(4+inten*9));
     warnVig.style.opacity = (inten*inten*0.95*pulse).toFixed(3);
@@ -1481,7 +1683,8 @@ function updateHud(t){
     warnText.style.display = 'none';
   }
   hurtVig.style.opacity = player.state==='injured' ? (0.55+0.2*Math.sin(t*3)).toFixed(3)
-    : player.state==='captured' ? 0.8 : 0;
+    : (player.state==='captured' || player.state==='carried') ? 0.8
+    : player.state==='downed' ? (0.75+0.25*Math.sin(t*4)).toFixed(3) : 0;
   curseVig.style.opacity = player.cursed && isActive(player) ? 0.7 : 0;
   if(player.stamina < CFG.staminaMax && isActive(player)){
     staminaWrap.style.display = 'block';
@@ -1510,6 +1713,9 @@ function animate(){
     portalMat.opacity = 0.7 + Math.sin(t*3)*0.18;
     gateGlow.material.opacity = 0.65 + Math.sin(t*3)*0.2;
   }
+  hooks.forEach(function(h){
+    h.glow.material.opacity = h.occupant ? 0.65 + 0.3*Math.sin(t*6) : 0.28;
+  });
 
   if(started && !ended){
     timerEl.textContent = fmtTime(now - startTime);
@@ -1528,12 +1734,26 @@ function animate(){
     updateKiller(dt);
     survivors.forEach(function(s){ if(!s.isPlayer) updateSurvivorCPU(s, dt); });
 
+    // ---- carried survivor follows killer + struggle ----
+    if(killer.carrying && killer.carrying.state === 'carried'){
+      var carried = killer.carrying;
+      carried.x = killer.x + Math.cos(killer.yaw) * 0.55;
+      carried.z = killer.z - Math.sin(killer.yaw) * 0.55;
+      carried.yaw = killer.yaw;
+      if(carried.isPlayer){
+        carried.struggle = Math.max(0, carried.struggle - CFG.struggleDecay * dt);
+      } else {
+        carried.struggle = Math.min(100, carried.struggle + CFG.struggleCpuRate * dt);
+      }
+      if(carried.struggle >= 100) struggleEscape(carried);
+    }
+
     // ---- player movement ----
     var interact = playerInteractTarget();
     var interacting = unsealHeld && interact && isActive(player);
     playerUnsealing = (interacting && interact.kind==='unseal') ? interact.target : null;
     var mf = 0, ms = 0;
-    if(isActive(player)){
+    if(isActive(player) || player.state === 'downed'){
       if(keys['KeyW'] || keys['ArrowUp']) mf += 1;
       if(keys['KeyS'] || keys['ArrowDown']) mf -= 1;
       if(keys['KeyD']) ms += 1;
@@ -1544,7 +1764,7 @@ function animate(){
     }
     var mLen = Math.hypot(mf,ms);
     if(mLen > 1){ mf/=mLen; ms/=mLen; mLen = 1; }
-    var wantDash = (keys['ShiftLeft'] || keys['ShiftRight'] || dashHeld) && mLen > 0.1 && !interacting;
+    var wantDash = isActive(player) && (keys['ShiftLeft'] || keys['ShiftRight'] || dashHeld) && mLen > 0.1 && !interacting;
     if(player.exhausted && player.stamina >= 25) player.exhausted = false;
     var dashing = wantDash && !player.exhausted && player.stamina > 0;
     if(dashing){
@@ -1556,7 +1776,8 @@ function animate(){
       if(player.staminaDelay <= 0)
         player.stamina = Math.min(CFG.staminaMax, player.stamina + CFG.staminaRegen*dt);
     }
-    var speed = (dashing ? CFG.dashSpeed : CFG.walkSpeed) * speedMult(player) * (interacting ? 0 : 1);
+    var speed = player.state === 'downed' ? CFG.downedSpeed
+      : (dashing ? CFG.dashSpeed : CFG.walkSpeed) * speedMult(player) * (interacting ? 0 : 1);
     var sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
     var vx = (-sin*mf + cos*ms) * speed;
     var vz = (-cos*mf - sin*ms) * speed;
@@ -1607,6 +1828,28 @@ function animate(){
         target.rescueTimer -= dt * (anyRescuer ? 1 : 3);
         if(target.rescueTimer <= 0 && target.state === 'captured') killSurvivor(target);
       }
+      if(target.state === 'downed'){
+        var vrate = 0;
+        survivors.forEach(function(helper){
+          if(helper === target || !isActive(helper)) return;
+          var helping = helper.isPlayer
+            ? (interacting && interact.kind==='revive' && interact.target===target)
+            : (helper.interacting && helper.interacting.kind==='revive' && helper.interacting.target===target);
+          if(helping) vrate += helper.role.id==='healer' ? 2 : 1;
+        });
+        if(vrate > 0){
+          target.reviveProgress += dt * vrate / CFG.reviveTime;
+          if(target.reviveProgress >= 1) reviveSurvivor(target);
+        } else {
+          target.reviveProgress = Math.max(0, target.reviveProgress - dt*0.02);
+        }
+        // bleed-out timer
+        if(target.state === 'downed'){
+          var anyHelper = survivors.some(function(o){ return o!==target && isActive(o); });
+          target.bleedTimer -= dt * (anyHelper ? 1 : 3);
+          if(target.bleedTimer <= 0) killSurvivor(target);
+        }
+      }
       if(target.state === 'injured'){
         var hrate = 0;
         survivors.forEach(function(helper){
@@ -1631,25 +1874,30 @@ function animate(){
       }
     });
 
-    // ---- skill check (player) ----
+    // ---- skill check (player): every interval seconds, chance to trigger ----
+    if(playerUnsealing && !prevPlayerUnsealing) sc.nextIn = CFG.skillCheckInterval;
+    prevPlayerUnsealing = playerUnsealing;
     if(playerUnsealing){
       if(!sc.active){
         sc.nextIn -= dt;
         if(sc.nextIn <= 0){
-          sc.active = true;
-          sc.angle = 0;
-          sc.speed = 200 + Math.random()*70;
-          sc.zoneStart = 120 + Math.random()*170;
-          scZone.setAttribute('transform', 'rotate(' + (-90+sc.zoneStart) + ' 50 50)');
-          scGreat.setAttribute('transform', 'rotate(' + (-90+sc.zoneStart) + ' 50 50)');
-          scEl.style.display = 'block';
+          sc.nextIn = CFG.skillCheckInterval;
+          if(Math.random() < CFG.skillCheckChance){
+            sc.active = true;
+            sc.angle = 0;
+            sc.speed = 200 + Math.random()*70;
+            sc.zoneStart = 120 + Math.random()*170;
+            scZone.setAttribute('transform', 'rotate(' + (-90+sc.zoneStart) + ' 50 50)');
+            scGreat.setAttribute('transform', 'rotate(' + (-90+sc.zoneStart) + ' 50 50)');
+            scEl.style.display = 'block';
+          }
         }
       } else {
         sc.angle += sc.speed * dt;
         scNeedle.setAttribute('transform', 'rotate(' + sc.angle + ' 50 50)');
         if(sc.angle > sc.zoneStart + 54 + 40){
           skillFail(playerUnsealing);
-          sc.active = false; sc.nextIn = 3.5 + Math.random()*3.5;
+          sc.active = false; sc.nextIn = CFG.skillCheckInterval;
           scEl.style.display = 'none';
         }
       }
@@ -1657,7 +1905,6 @@ function animate(){
       sc.active = false;
       scEl.style.display = 'none';
     }
-    if(playerUnsealing && !sc.active && sc.nextIn < 1.2) sc.nextIn = 1.2;
 
     // ---- progress bar / prompt ----
     if(interacting){
@@ -1668,6 +1915,9 @@ function animate(){
       } else if(interact.kind==='rescue'){
         progressLabel.textContent = interact.target.name + ' を救出中…';
         progressFill.style.width = (interact.target.rescueProgress*100) + '%';
+      } else if(interact.kind==='revive'){
+        progressLabel.textContent = interact.target.name + ' を起こしている…';
+        progressFill.style.width = (interact.target.reviveProgress*100) + '%';
       } else {
         progressLabel.textContent = interact.target.name + ' を回復中…';
         progressFill.style.width = (interact.target.healProgress*100) + '%';
@@ -1676,6 +1926,14 @@ function animate(){
       progressWrap.style.display = 'block';
       progressLabel.textContent = '救出を待っている… 残り' + Math.ceil(player.rescueTimer) + '秒';
       progressFill.style.width = (player.rescueProgress*100) + '%';
+    } else if(player.state==='carried'){
+      progressWrap.style.display = 'block';
+      progressLabel.textContent = 'もがきゲージ';
+      progressFill.style.width = player.struggle + '%';
+    } else if(player.state==='downed'){
+      progressWrap.style.display = 'block';
+      progressLabel.textContent = 'ダウン中… 出血まで残り' + Math.ceil(player.bleedTimer) + '秒';
+      progressFill.style.width = (player.reviveProgress*100) + '%';
     } else {
       progressWrap.style.display = 'none';
     }
@@ -1683,11 +1941,18 @@ function animate(){
     if(!isTouch && document.pointerLockElement !== renderer.domElement && !fallbackLook){
       promptEl.textContent = 'クリックで視点操作に戻る';
       promptEl.style.display = 'block';
+    } else if(player.state==='carried'){
+      promptEl.textContent = isTouch ? '「押す」連打でもがいて脱出しよう！' : 'A/D連打でもがいて脱出しよう！';
+      promptEl.style.display = 'block';
     } else if(player.state==='captured'){
-      promptEl.textContent = '捕まった！仲間の救出を待とう';
+      promptEl.textContent = '吊るされた！仲間の救出を待とう';
+      promptEl.style.display = 'block';
+    } else if(player.state==='downed'){
+      promptEl.textContent = 'ダウンした！這って逃げよう。仲間が起こしてくれる';
       promptEl.style.display = 'block';
     } else if(interact && !interacting){
       promptEl.textContent = interact.kind==='rescue' ? holdLabel + 'で ' + interact.target.name + ' を救出'
+        : interact.kind==='revive' ? holdLabel + 'で ' + interact.target.name + ' を起こす'
         : interact.kind==='heal' ? holdLabel + 'で ' + interact.target.name + ' を回復'
         : holdLabel + 'で封印を解く';
       promptEl.style.display = 'block';
@@ -1718,18 +1983,40 @@ function animate(){
     s.mesh.legL.rotation.x = -swing;
     s.mesh.legR.rotation.x = swing;
     if(s.state==='captured'){
-      g.position.y = -0.55;
-      g.rotation.x = 0.25;
+      g.position.y = 0.85;
+      g.rotation.x = 0.12;
       s.mesh.ring.material.color.setHex(0xff4444);
       s.mesh.ring.material.opacity = 0.55 + 0.4*Math.sin(t*6);
-      s.mesh.armL.rotation.x = -2.6; s.mesh.armR.rotation.x = -2.6;
+      s.mesh.armL.rotation.x = -2.9; s.mesh.armR.rotation.x = -2.9;
+      s.mesh.legL.rotation.x = 0.25; s.mesh.legR.rotation.x = -0.2;
+      if(s.label) s.label.position.set(0, 2.45, 0);
+    } else if(s.state==='carried'){
+      g.position.y = 1.55;
+      g.rotation.x = -Math.PI/2 * 0.92;
+      s.mesh.ring.material.color.setHex(0xff5c5c);
+      s.mesh.ring.material.opacity = 0.6 + 0.4*Math.sin(t*8);
+      var wig = Math.sin(t*14) * 0.7;
+      s.mesh.armL.rotation.x = wig; s.mesh.armR.rotation.x = -wig;
+      s.mesh.legL.rotation.x = -wig; s.mesh.legR.rotation.x = wig;
+      if(s.label) s.label.position.set(0, 0.4, 1.9);
+    } else if(s.state==='downed'){
+      g.position.y = 0.32;
+      g.rotation.x = -Math.PI/2 * 0.85;
+      s.mesh.ring.material.color.setHex(0xff5c5c);
+      s.mesh.ring.material.opacity = 0.55 + 0.4*Math.sin(t*6);
+      var crawl = s.moving ? Math.sin(s.walkPhase*1.4) * 0.9 : 0.3;
+      s.mesh.armL.rotation.x = -2.4 + crawl; s.mesh.armR.rotation.x = -2.4 - crawl;
+      s.mesh.legL.rotation.x = crawl*0.5; s.mesh.legR.rotation.x = -crawl*0.5;
+      if(s.label) s.label.position.set(0, 0.4, 1.9);
     } else if(s.state==='dead'){
       g.rotation.x = Math.max(-Math.PI/2, g.rotation.x - dt*3);
       g.position.y = 0.25;
       s.mesh.ring.material.opacity = 0;
+      if(s.label) s.label.position.set(0, 0.4, 1.9);
     } else {
       g.position.y = s.moving ? Math.abs(Math.sin(s.walkPhase))*0.06 : 0;
       g.rotation.x = 0;
+      if(s.label) s.label.position.set(0, 2.45, 0);
       if(s.state==='injured'){
         s.mesh.ring.material.color.setHex(0xffb35c);
         s.mesh.ring.material.opacity = 0.5;
@@ -1758,7 +2045,10 @@ function animate(){
   }
 
   if(player){
-    camera.position.set(player.x, (player.state==='captured' ? 1.15 : 1.7) + Math.sin(bobPhase)*0.045, player.z);
+    var eyeH = player.state==='downed' ? 0.5
+      : player.state==='carried' ? 1.95
+      : player.state==='captured' ? 1.9 : 1.7;
+    camera.position.set(player.x, eyeH + (player.state==='downed' ? 0 : Math.sin(bobPhase)*0.045), player.z);
     camera.rotation.order = 'YXZ';
     camera.rotation.y = player.yaw;
     camera.rotation.x = player.pitch;
