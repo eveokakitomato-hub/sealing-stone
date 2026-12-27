@@ -29,6 +29,7 @@
   .touchBtn { position:fixed; right:26px; width:84px; height:84px; border-radius:50%; background:rgba(90,120,255,.35); border:2px solid rgba(170,190,255,.7); color:#fff; font-size:16px; font-weight:800; z-index:15; display:none; align-items:center; justify-content:center; }
   #unsealBtn { bottom:120px; }
   #timingBtn { bottom:26px; background:rgba(255,170,60,.35); border-color:rgba(255,205,130,.8); }
+  html.nocursor, html.nocursor * { cursor:none !important; }
   #dashBtn { right:124px; bottom:26px; width:64px; height:64px; font-size:13px; background:rgba(120,255,190,.25); border-color:rgba(160,255,210,.6); }
 </style>
 </head>
@@ -60,7 +61,7 @@
 <div class="touchBtn" id="dashBtn">ダッシュ</div>
 <div id="overlay">
   <h1>封印石プロトタイプ</h1>
-  <p style="font-size:12px;color:#7d8cbd">試作 v4</p>
+  <p style="font-size:12px;color:#7d8cbd">試作 v5</p>
   <p>封印石を5個解いて、脱出ゲートから逃げよう。<br>
   石のそばで長押しすると封印が解けていく。<br>
   途中で出るタイミング判定は、針が黄色いゾーンに来たら押す！</p>
@@ -78,10 +79,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 <script>
 (function(){
 'use strict';
-var isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
-document.getElementById('controlsText').innerHTML = isTouch
+var isTouch = window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
+document.getElementById('controlsText').innerHTML = (isTouch ? '（タッチ操作）<br>' : '（マウス操作）<br>') + (isTouch
   ? '左スティック：移動　右側ドラッグ：視点<br>「解く」長押し：封印を解く　「押す」：タイミング判定'
-  : 'WASD：移動　マウス：視点　Shift：ダッシュ<br>E長押し：封印を解く　Space：タイミング判定';
+  : 'WASD：移動　マウス：視点　Shift：ダッシュ<br>E長押し：封印を解く　Space：タイミング判定');
 
 // ---------- scene ----------
 var scene = new THREE.Scene();
@@ -283,8 +284,7 @@ addEventListener('keydown', function(e){
 });
 var cursorTimer = null;
 function setCursorVisible(v){
-  document.body.style.cursor = v ? '' : 'none';
-  renderer.domElement.style.cursor = v ? '' : 'none';
+  document.documentElement.classList.toggle('nocursor', !v);
 }
 function pokeCursor(){
   if(!started || cleared){ setCursorVisible(true); return; }
