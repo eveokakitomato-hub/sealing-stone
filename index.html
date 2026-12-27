@@ -54,6 +54,10 @@
   #abilityBtn { right:124px; bottom:120px; width:68px; height:68px; font-size:13px; background:rgba(200,120,255,.3); border-color:rgba(220,170,255,.7); }
   html.nocursor, html.nocursor * { cursor:none !important; }
   #dashBtn { right:124px; bottom:26px; width:64px; height:64px; font-size:13px; background:rgba(120,255,190,.25); border-color:rgba(160,255,210,.6); }
+  #actionBtn { right:26px; bottom:216px; width:76px; height:76px; font-size:14px; background:rgba(255,205,110,.32); border-color:rgba(255,220,150,.85); }
+  #lockerBtn { right:124px; bottom:216px; width:68px; height:68px; font-size:13px; background:rgba(140,190,255,.3); border-color:rgba(170,215,255,.8); }
+  #lockerView { position:fixed; inset:0; z-index:7; pointer-events:none; display:none;
+    background:repeating-linear-gradient(180deg, rgba(4,6,12,.88) 0 46px, rgba(4,6,12,.25) 46px 58px, rgba(4,6,12,.88) 58px 104px); }
   .resultTable { border-collapse:collapse; margin:6px auto; }
   .resultTable td { padding:6px 16px; font-size:16px; color:#dfe6ff; border-bottom:1px solid rgba(140,160,255,.25); text-align:left; }
 </style>
@@ -63,6 +67,7 @@
 <div id="warnVignette"></div>
 <div id="hurtVignette"></div>
 <div id="curseVignette"></div>
+<div id="lockerView"></div>
 <div id="hud">
   <div class="pill" id="stoneCount">封印石 0 / 5</div>
   <div class="pill" id="timer">00:00</div>
@@ -91,6 +96,8 @@
 <div class="touchBtn" id="timingBtn">押す</div>
 <div class="touchBtn" id="abilityBtn">能力</div>
 <div class="touchBtn" id="dashBtn">ダッシュ</div>
+<div class="touchBtn" id="actionBtn">板</div>
+<div class="touchBtn" id="lockerBtn">ロッカー</div>
 <div id="overlay">
   <h1>封印石</h1>
   <p>1対4 非対称対戦（CPUキラー戦）<br>
@@ -149,7 +156,18 @@ var CFG = {
   curseRadius: 9, curseMult: 0.75,
   warnRadius: 22, warnRadiusScout: 32,
   skillCheckInterval: 5,   // スキルチェック判定間隔（秒）
-  skillCheckChance: 0.5    // 判定ごとにスキルチェックが発生する確率
+  skillCheckChance: 0.5,   // 判定ごとにスキルチェックが発生する確率
+  palletVaultSurvivor: 0.6, // 板の乗り越え時間（逃げる側）
+  palletVaultKiller: 1.6,   // 板の乗り越え時間（キラー）
+  palletBreakTime: 2.2,     // キラーが板を破壊する時間
+  palletStunTime: 2,        // 板を倒したとき範囲内のキラーのスタン時間
+  palletStunRange: 1.2,     // 板スタンの範囲（板中心からの距離）
+  palletUseRange: 2.4,      // 板を倒す/乗り越える操作が届く距離
+  windowVaultSurvivor: 0.7, // 窓の乗り越え時間（逃げる側）
+  windowVaultKiller: 1.8,   // 窓の乗り越え時間（キラー）
+  windowUseRange: 2.3,      // 窓の乗り越え操作が届く距離
+  lockerOpenTime: 1.0,      // キラーがロッカーを開ける時間
+  lockerUseRange: 2.3       // ロッカーの出入り操作が届く距離
 };
 
 var ROLES = [
@@ -171,8 +189,8 @@ var CPU_NAMES = ['ユキ','ソラ','レン','ハナ','カイ','ミオ','リン',
 
 var isTouch = window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
 document.getElementById('controlsText').innerHTML = (isTouch ? '（タッチ操作）<br>' : '（マウス操作）<br>') + (isTouch
-  ? '左スティック：移動　右側ドラッグ：視点<br>「解く」長押し：解く/救出/回復　「押す」：タイミング判定　「能力」：役の能力'
-  : 'WASD：移動　マウス：視点　Shift：ダッシュ<br>E長押し：解く/救出/回復　Space：タイミング判定　F：役の能力');
+  ? '左スティック：移動　右側ドラッグ：視点<br>「解く」長押し：解く/救出/回復　「押す」：タイミング判定　「能力」：役の能力<br>「板」ボタン：板を倒す/板・窓を乗り越える　「ロッカー」ボタン：ロッカーの出入り'
+  : 'WASD：移動　マウス：視点　Shift：ダッシュ<br>E長押し：解く/救出/回復　Space：タイミング判定/板を倒す・板と窓を乗り越える<br>E（ロッカーのそば）：ロッカーの出入り　F：役の能力');
 
 // ---------- scene ----------
 var scene = new THREE.Scene();
@@ -233,16 +251,23 @@ var glowTex = canvasTex(function(g,s){
 
 // ---------- world building ----------
 var colliders = []; // {minX,maxX,minZ,maxZ,h}
-function addBox(x,z,w,d,h,mat,y){
+function addBox(x,z,w,d,h,mat,y,opts){
   var m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
   m.position.set(x,(y||0)+h/2,z);
   scene.add(m);
-  colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,h:h});
+  if(!opts || !opts.noCollide){
+    colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,h:h,
+      kind:opts ? opts.kind : null, pallet:opts ? opts.pallet : null});
+  }
   return m;
 }
 var wallMat = new THREE.MeshLambertMaterial({map:stoneTex});
 var darkMat = new THREE.MeshLambertMaterial({color:0x2a3049});
 var pillarMat = new THREE.MeshLambertMaterial({map:stoneTex, color:0xb8c2e0});
+var woodMat = new THREE.MeshLambertMaterial({color:0x8a6a44});
+var woodDarkMat = new THREE.MeshLambertMaterial({color:0x654a2c});
+var metalMat = new THREE.MeshLambertMaterial({color:0x4a5a6e});
+var metalDarkMat = new THREE.MeshLambertMaterial({color:0x33404f});
 var ground = new THREE.Mesh(new THREE.PlaneGeometry(120,120), new THREE.MeshLambertMaterial({map:groundTex}));
 ground.rotation.x = -Math.PI/2;
 scene.add(ground);
@@ -255,7 +280,46 @@ var layout = [
   [0,-24,2,10],[-24,-2,10,2],[24,-4,2,12],[-4,24,12,2],
   [20,24,10,2],[-24,22,2,12]
 ];
-layout.forEach(function(L){ addBox(L[0],L[1],L[2],L[3],4.2,wallMat); });
+var windows = []; // {x,z,axis} axis = wall length direction; vault crosses perpendicular
+var windowDefs = {0:-16, 2:-18, 3:8, 4:4, 5:-18, 6:10, 7:6, 10:-4};
+layout.forEach(function(L, idx){
+  var winAt = windowDefs[idx];
+  if(winAt === undefined){ addBox(L[0],L[1],L[2],L[3],4.2,wallMat); return; }
+  var horiz = L[2] > L[3]; // wall runs along x
+  var half = (horiz ? L[2] : L[3]) / 2;
+  var c = horiz ? L[0] : L[1];
+  var openHalf = 0.85, sillH = 0.95, topY = 2.35;
+  // two wall segments beside the opening
+  [[c-half, winAt-openHalf],[winAt+openHalf, c+half]].forEach(function(seg){
+    var len = seg[1]-seg[0];
+    if(len <= 0.05) return;
+    var mid = (seg[0]+seg[1])/2;
+    if(horiz) addBox(mid, L[1], len, L[3], 4.2, wallMat);
+    else addBox(L[0], mid, L[2], len, 4.2, wallMat);
+  });
+  // sill (blocks walking, vault crosses it) + lintel (visual only)
+  if(horiz){
+    addBox(winAt, L[1], openHalf*2, L[3], sillH, wallMat, 0, {kind:'sill'});
+    addBox(winAt, L[1], openHalf*2, L[3], 4.2-topY, wallMat, topY, {noCollide:true});
+  } else {
+    addBox(L[0], winAt, L[2], openHalf*2, sillH, wallMat, 0, {kind:'sill'});
+    addBox(L[0], winAt, L[2], openHalf*2, 4.2-topY, wallMat, topY, {noCollide:true});
+  }
+  // wooden frame
+  var frame = new THREE.Group();
+  frame.position.set(horiz ? winAt : L[0], 0, horiz ? L[1] : winAt);
+  frame.rotation.y = horiz ? 0 : Math.PI/2;
+  [-openHalf, openHalf].forEach(function(dx){
+    var post = new THREE.Mesh(new THREE.BoxGeometry(0.16, topY, 2.15), woodDarkMat);
+    post.position.set(dx, topY/2, 0); frame.add(post);
+  });
+  var sillTop = new THREE.Mesh(new THREE.BoxGeometry(openHalf*2+0.3, 0.14, 2.25), woodMat);
+  sillTop.position.y = sillH + 0.04; frame.add(sillTop);
+  var header = new THREE.Mesh(new THREE.BoxGeometry(openHalf*2+0.3, 0.18, 2.15), woodDarkMat);
+  header.position.y = topY - 0.02; frame.add(header);
+  scene.add(frame);
+  windows.push({x: horiz ? winAt : L[0], z: horiz ? L[1] : winAt, axis: horiz ? 'x' : 'z'});
+});
 var pillars = [[-10,-22],[22,-22],[-22,4],[12,2],[-12,20],[24,16],[2,-6],[-2,12]];
 pillars.forEach(function(p){
   var m = new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.05,5.5,10), pillarMat);
@@ -339,6 +403,103 @@ var hooks = hookPositions.map(function(p){
   colliders.push({minX:p[0]-0.55,maxX:p[0]+0.55,minZ:p[1]-0.55,maxZ:p[1]+0.55,h:3.6});
   return {x:p[0], z:p[1], grp:grp, glow:glow, occupant:null};
 });
+
+// ---------- pallets （板） ----------
+var palletDefs = [
+  [-24.4,-16,'x'],[-16,-1.6,'z'],[14,-8.6,'z'],[0.6,-12,'x'],[-8,-5.4,'z'],
+  [-27.4,12,'x'],[16,-0.4,'z'],[-2.4,16,'x'],[0,-17.6,'z'],[24,3.4,'z']
+];
+var pallets = palletDefs.map(function(def){
+  var x = def[0], z = def[1], axis = def[2];
+  var grp = new THREE.Group();
+  grp.position.set(x,0,z);
+  grp.rotation.y = axis === 'x' ? 0 : Math.PI/2;
+  // standing pallet: leaning planks
+  var upGrp = new THREE.Group();
+  for(var i=0;i<4;i++){
+    var plank = new THREE.Mesh(new THREE.BoxGeometry(3.2,0.3,0.09), i%2 ? woodMat : woodDarkMat);
+    plank.position.set(0, 0.35 + i*0.44, -0.1 + i*0.07);
+    plank.rotation.x = -0.16;
+    upGrp.add(plank);
+  }
+  [-1.35,0,1.35].forEach(function(dx){
+    var post = new THREE.Mesh(new THREE.BoxGeometry(0.16,1.95,0.14), woodDarkMat);
+    post.position.set(dx,0.95,-0.02);
+    post.rotation.x = -0.16;
+    upGrp.add(post);
+  });
+  grp.add(upGrp);
+  // dropped pallet: planks flat on the ground
+  var downGrp = new THREE.Group();
+  for(var j=0;j<4;j++){
+    var dp = new THREE.Mesh(new THREE.BoxGeometry(3.2,0.09,0.34), j%2 ? woodDarkMat : woodMat);
+    dp.position.set(0, 0.1 + (j===1||j===2 ? 0.07 : 0), -0.55 + j*0.37);
+    downGrp.add(dp);
+  }
+  [-1.35,0,1.35].forEach(function(dx){
+    var cross = new THREE.Mesh(new THREE.BoxGeometry(0.18,0.13,1.5), woodDarkMat);
+    cross.position.set(dx,0.2,0);
+    downGrp.add(cross);
+  });
+  downGrp.visible = false;
+  grp.add(downGrp);
+  // broken debris
+  var debrisGrp = new THREE.Group();
+  for(var k=0;k<5;k++){
+    var piece = new THREE.Mesh(new THREE.BoxGeometry(0.9+Math.random()*0.7,0.08,0.3), woodMat);
+    piece.position.set(-1.3 + k*0.65, 0.06, (Math.random()-0.5)*0.9);
+    piece.rotation.y = Math.random()*1.2 - 0.6;
+    debrisGrp.add(piece);
+  }
+  debrisGrp.visible = false;
+  grp.add(debrisGrp);
+  scene.add(grp);
+  return {x:x, z:z, axis:axis, state:'up', grp:grp, upGrp:upGrp, downGrp:downGrp,
+          debrisGrp:debrisGrp, collider:null, animT:0};
+});
+
+// ---------- lockers （ロッカー） ----------
+var lockerDefs = [
+  [-29.6,-20,Math.PI/2],[29.6,-20,-Math.PI/2],[-29.6,6,Math.PI/2],[29.6,14,-Math.PI/2],
+  [-20,29.6,Math.PI],[20,29.6,Math.PI],[-6,-29.6,0],[8,-29.6,0]
+];
+var lockers = lockerDefs.map(function(def){
+  var x = def[0], z = def[1], yaw = def[2]; // yaw = facing direction
+  var grp = new THREE.Group();
+  grp.position.set(x,0,z);
+  grp.rotation.y = yaw;
+  var body = new THREE.Mesh(new THREE.BoxGeometry(1.25,2.25,0.85), metalMat);
+  body.position.y = 1.13; grp.add(body);
+  var top = new THREE.Mesh(new THREE.BoxGeometry(1.35,0.1,0.95), metalDarkMat);
+  top.position.y = 2.3; grp.add(top);
+  // door on a hinge pivot (local +z is the front)
+  var doorPivot = new THREE.Group();
+  doorPivot.position.set(-0.56, 0, 0.44);
+  var door = new THREE.Mesh(new THREE.BoxGeometry(1.12,2.05,0.07), metalDarkMat);
+  door.position.set(0.56, 1.1, 0);
+  doorPivot.add(door);
+  for(var v=0;v<3;v++){
+    var vent = new THREE.Mesh(new THREE.BoxGeometry(0.7,0.07,0.03),
+      new THREE.MeshLambertMaterial({color:0x141a24}));
+    vent.position.set(0.56, 1.78 - v*0.16, 0.05);
+    doorPivot.add(vent);
+  }
+  var handle = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.34,0.09),
+    new THREE.MeshLambertMaterial({color:0xb8c2e0}));
+  handle.position.set(1.0, 1.05, 0.07);
+  doorPivot.add(handle);
+  grp.add(doorPivot);
+  scene.add(grp);
+  var alongX = Math.abs(Math.sin(yaw)) > 0.5; // facing +/-x: depth along x
+  colliders.push({
+    minX:x-(alongX?0.48:0.68), maxX:x+(alongX?0.48:0.68),
+    minZ:z-(alongX?0.68:0.48), maxZ:z+(alongX?0.68:0.48), h:2.6
+  });
+  return {x:x, z:z, yaw:yaw, grp:grp, doorPivot:doorPivot, occupant:null, doorT:0};
+});
+function lockerFront(locker, dist){
+  return {x: locker.x + Math.sin(locker.yaw)*dist, z: locker.z + Math.cos(locker.yaw)*dist};
+}
 
 // ---------- character meshes ----------
 function makeLabel(text, colorCss){
@@ -498,9 +659,10 @@ function collide(px, pz, r){
   }
   return [px,pz];
 }
-function pointBlocked(x,z,r){
+function pointBlocked(x,z,r,forGrid){
   for(var i=0;i<colliders.length;i++){
     var c = colliders[i];
+    if(forGrid && (c.kind === 'sill' || c.kind === 'pallet')) continue;
     if(x > c.minX-r && x < c.maxX+r && z > c.minZ-r && z < c.maxZ+r) return true;
   }
   return false;
@@ -533,13 +695,34 @@ function losClear(x1,z1,x2,z2){
   return true;
 }
 // ---- grid pathfinding (1m cells over the 64x64 map) ----
-var GRID_N = 64, gridBlocked = null;
+var GRID_N = 64, gridBlocked = null, gridKind = null; // kind: 0 free, 1 blocked, 2 window, 3 dropped pallet
 function buildGrid(){
   gridBlocked = new Uint8Array(GRID_N*GRID_N);
+  gridKind = new Uint8Array(GRID_N*GRID_N);
   for(var j=0;j<GRID_N;j++) for(var i=0;i<GRID_N;i++){
     var cx = -31.5+i, cz = -31.5+j;
-    gridBlocked[j*GRID_N+i] = pointBlocked(cx,cz,0.6) ? 1 : 0;
+    if(pointBlocked(cx,cz,0.6,true)){ gridBlocked[j*GRID_N+i] = 1; gridKind[j*GRID_N+i] = 1; continue; }
+    var kind = 0, w, p;
+    for(w=0;w<windows.length;w++){
+      var win = windows[w];
+      var along = win.axis==='x' ? Math.abs(cx-win.x) : Math.abs(cz-win.z);
+      var perp  = win.axis==='x' ? Math.abs(cz-win.z) : Math.abs(cx-win.x);
+      if(along < 1.1 && perp < 1.15){ kind = 2; break; }
+    }
+    if(!kind) for(p=0;p<pallets.length;p++){
+      var pal = pallets[p];
+      if(pal.state !== 'down') continue;
+      var pa = pal.axis==='x' ? Math.abs(cx-pal.x) : Math.abs(cz-pal.z);
+      var pp = pal.axis==='x' ? Math.abs(cz-pal.z) : Math.abs(cx-pal.x);
+      if(pa < 1.8 && pp < 0.75){ kind = 3; break; }
+    }
+    gridKind[j*GRID_N+i] = kind;
   }
+}
+function rebuildGrid(){
+  gridBlocked = null;
+  if(killer){ killer.path = null; killer.pathT = 0; }
+  survivors.forEach(function(s){ s.path = null; s.pathT = 0; });
 }
 function cellOf(x,z){
   var i = clamp(Math.floor(x+32),0,GRID_N-1);
@@ -547,38 +730,94 @@ function cellOf(x,z){
   return [i,j];
 }
 function nearestFreeCell(i,j){
-  if(!gridBlocked[j*GRID_N+i]) return [i,j];
+  if(gridKind[j*GRID_N+i] !== 1) return [i,j];
   for(var rad=1;rad<8;rad++){
     for(var dj=-rad;dj<=rad;dj++) for(var di=-rad;di<=rad;di++){
       var ni=i+di, nj=j+dj;
       if(ni<0||nj<0||ni>=GRID_N||nj>=GRID_N) continue;
-      if(!gridBlocked[nj*GRID_N+ni]) return [ni,nj];
+      if(gridKind[nj*GRID_N+ni] !== 1) return [ni,nj];
     }
   }
   return [i,j];
 }
-function findPath(sx,sz,tx,tz){
+function pathModeOf(e){
+  if(e && e.isKiller){
+    if(e.carrying) return 'killerCarry';
+    return e.mode === 'chase' ? 'killerChase' : 'killerPatrol';
+  }
+  return 'survivor';
+}
+function cellExtraCost(kind, mode){
+  if(kind === 2){ // window vault
+    return (mode === 'survivor' ? CFG.windowVaultSurvivor * CFG.cpuFleeSpeed
+                                : CFG.windowVaultKiller * 5.3) / 2;
+  }
+  if(kind === 3){ // dropped pallet
+    if(mode === 'survivor') return CFG.palletVaultSurvivor * CFG.cpuFleeSpeed / 2;
+    if(mode === 'killerChase') return CFG.palletVaultKiller * 5.3 / 2;
+    if(mode === 'killerCarry') return 40; // must break: strongly prefer detour
+    return CFG.palletBreakTime * 5.3 / 2; // patrol: break it
+  }
+  return 0;
+}
+function findPath(sx,sz,tx,tz,mode){
   if(!gridBlocked) buildGrid();
+  mode = mode || 'survivor';
   var s = nearestFreeCell.apply(null, cellOf(sx,sz));
   var g = nearestFreeCell.apply(null, cellOf(tx,tz));
   var start = s[1]*GRID_N+s[0], goal = g[1]*GRID_N+g[0];
   if(start === goal) return [{x:tx,z:tz}];
   var prev = new Int32Array(GRID_N*GRID_N).fill(-2);
-  prev[start] = -1;
-  var queue = [start], head = 0;
+  var dist = new Float32Array(GRID_N*GRID_N).fill(Infinity);
+  prev[start] = -1; dist[start] = 0;
+  var heapIdx = [start], heapCost = [0];
+  function heapPush(idx, cost){
+    heapIdx.push(idx); heapCost.push(cost);
+    var i = heapIdx.length-1;
+    while(i > 0){
+      var par = (i-1)>>1;
+      if(heapCost[par] <= heapCost[i]) break;
+      var ti = heapIdx[par]; heapIdx[par] = heapIdx[i]; heapIdx[i] = ti;
+      var tc = heapCost[par]; heapCost[par] = heapCost[i]; heapCost[i] = tc;
+      i = par;
+    }
+  }
+  function heapPop(){
+    var top = heapIdx[0];
+    var lastI = heapIdx.pop(), lastC = heapCost.pop();
+    if(heapIdx.length){
+      heapIdx[0] = lastI; heapCost[0] = lastC;
+      var i = 0;
+      for(;;){
+        var l = i*2+1, r = l+1, m = i;
+        if(l < heapIdx.length && heapCost[l] < heapCost[m]) m = l;
+        if(r < heapIdx.length && heapCost[r] < heapCost[m]) m = r;
+        if(m === i) break;
+        var ti = heapIdx[m]; heapIdx[m] = heapIdx[i]; heapIdx[i] = ti;
+        var tc = heapCost[m]; heapCost[m] = heapCost[i]; heapCost[i] = tc;
+        i = m;
+      }
+    }
+    return top;
+  }
   var dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
-  while(head < queue.length){
-    var cur = queue[head++];
+  while(heapIdx.length){
+    var cur = heapPop();
     if(cur === goal) break;
     var ci = cur % GRID_N, cj = (cur/GRID_N)|0;
     for(var d=0;d<8;d++){
       var ni = ci+dirs[d][0], nj = cj+dirs[d][1];
       if(ni<0||nj<0||ni>=GRID_N||nj>=GRID_N) continue;
       var nIdx = nj*GRID_N+ni;
-      if(prev[nIdx] !== -2 || gridBlocked[nIdx]) continue;
-      if(d >= 4 && (gridBlocked[cj*GRID_N+ni] || gridBlocked[nj*GRID_N+ci])) continue; // no corner cutting
-      prev[nIdx] = cur;
-      queue.push(nIdx);
+      if(gridKind[nIdx] === 1) continue;
+      if(d >= 4 && (gridKind[cj*GRID_N+ni] === 1 || gridKind[nj*GRID_N+ci] === 1)) continue;
+      var step = (d >= 4 ? 1.414 : 1) + cellExtraCost(gridKind[nIdx], mode);
+      var nd = dist[cur] + step;
+      if(nd < dist[nIdx] - 0.0001){
+        dist[nIdx] = nd;
+        prev[nIdx] = cur;
+        heapPush(nIdx, nd);
+      }
     }
   }
   if(prev[goal] === -2) return null;
@@ -606,13 +845,15 @@ function segmentFree(x1,z1,x2,z2,r){
 function moveToward(e, tx, tz, speed, dt){
   var d = dist2d(e.x,e.z,tx,tz);
   if(d < 0.05 || speed <= 0){ e.moving = false; return d; }
+  if(e.vault){ e.moving = true; return d; }
+  if(tryVaultTrigger(e, tx, tz)) return d;
   var wx = tx, wz = tz;
   if(!segmentFree(e.x,e.z,tx,tz,e.r*0.85)){
     e.pathT = (e.pathT||0) - dt;
     var needPath = !e.path || e.pathIdx >= e.path.length ||
       dist2d(tx,tz,e.pathTx||0,e.pathTz||0) > 3 || e.pathT <= 0;
     if(needPath){
-      e.path = findPath(e.x,e.z,tx,tz);
+      e.path = findPath(e.x,e.z,tx,tz,pathModeOf(e));
       e.pathIdx = 0;
       e.pathTx = tx; e.pathTz = tz;
       e.pathT = 2.5;
@@ -645,6 +886,197 @@ function moveToward(e, tx, tz, speed, dt){
   return dist2d(e.x,e.z,tx,tz);
 }
 
+// ---------- pallets / windows / lockers logic ----------
+function vaultCoords(v, x, z){
+  // along = offset along the board/wall, perp = offset across it
+  if(v.axis === 'x') return {along: x - v.x, perp: z - v.z};
+  return {along: z - v.z, perp: x - v.x};
+}
+function vaultLanding(v, along, perp){
+  if(v.axis === 'x') return {x: v.x + along, z: v.z + perp};
+  return {x: v.x + perp, z: v.z + along};
+}
+function startVault(e, v, isWindow){
+  var c = vaultCoords(v, e.x, e.z);
+  var sign = c.perp >= 0 ? 1 : -1;
+  var land = vaultLanding(v, clamp(c.along,-0.6,0.6), -sign * (isWindow ? 1.7 : 1.2));
+  var dur = isWindow
+    ? (e.isKiller ? CFG.windowVaultKiller : CFG.windowVaultSurvivor)
+    : (e.isKiller ? CFG.palletVaultKiller : CFG.palletVaultSurvivor);
+  e.vault = {t:0, dur:dur, fx:e.x, fz:e.z, tx:land.x, tz:land.z};
+  e.path = null; e.pathT = 0;
+  if(!e.isPlayer) e.yaw = Math.atan2(land.x-e.x, land.z-e.z);
+  e.moving = true;
+}
+function updateVault(e, dt){
+  if(!e || !e.vault) return;
+  var v = e.vault;
+  v.t += dt;
+  var k = Math.min(1, v.t / v.dur);
+  var s = k*k*(3-2*k);
+  e.x = v.fx + (v.tx-v.fx)*s;
+  e.z = v.fz + (v.tz-v.fz)*s;
+  e.moving = true;
+  if(k >= 1){
+    e.vault = null;
+    var np = collide(e.x, e.z, e.r);
+    e.x = np[0]; e.z = np[1];
+    e.path = null; e.pathT = 0;
+  }
+}
+// CPU/killer crossing a window or dropped pallet toward their target starts a vault
+// (killer breaks the pallet instead when carrying or not chasing).
+function tryVaultTrigger(e, tx, tz){
+  if(e.vault) return true;
+  if(!e.isKiller && !isActive(e)) return false;
+  var i, v, ce, ct;
+  for(i=0;i<windows.length;i++){
+    v = windows[i];
+    ce = vaultCoords(v, e.x, e.z); ct = vaultCoords(v, tx, tz);
+    if(Math.abs(ce.along) < 1.25 && Math.abs(ce.perp) < 1.8 &&
+       Math.abs(ct.perp) > 0.4 && (ce.perp >= 0) !== (ct.perp >= 0)){
+      startVault(e, v, true);
+      return true;
+    }
+  }
+  for(i=0;i<pallets.length;i++){
+    v = pallets[i];
+    if(v.state !== 'down') continue;
+    ce = vaultCoords(v, e.x, e.z); ct = vaultCoords(v, tx, tz);
+    if(Math.abs(ce.along) < 1.7 && Math.abs(ce.perp) < 1.4 &&
+       Math.abs(ct.perp) > 0.4 && (ce.perp >= 0) !== (ct.perp >= 0)){
+      if(e.isKiller && (e.carrying || e.mode !== 'chase')){
+        e.action = {kind:'break', t:0, dur:CFG.palletBreakTime, pallet:v};
+        e.yaw = Math.atan2(v.x-e.x, v.z-e.z);
+        e.moving = false;
+      } else {
+        startVault(e, v, false);
+      }
+      return true;
+    }
+  }
+  return false;
+}
+function dropPallet(p, by){
+  if(p.state !== 'up') return false;
+  p.state = 'down';
+  p.animT = 0;
+  var col = p.axis === 'x'
+    ? {minX:p.x-1.6, maxX:p.x+1.6, minZ:p.z-0.28, maxZ:p.z+0.28, h:0.6, kind:'pallet', pallet:p}
+    : {minX:p.x-0.28, maxX:p.x+0.28, minZ:p.z-1.6, maxZ:p.z+1.6, h:0.6, kind:'pallet', pallet:p};
+  colliders.push(col);
+  p.collider = col;
+  rebuildGrid();
+  if(killer && dist2d(killer.x,killer.z,p.x,p.z) < CFG.palletStunRange){
+    killer.stunT = Math.max(killer.stunT, CFG.palletStunTime);
+    killer.mode = 'stun';
+    killer.action = null;
+    if(killer.carrying) dropSurvivor(killer.carrying);
+    toast('板がキラーに当たった！スタンした', '#ffd166');
+  } else if(by && by.isPlayer){
+    toast('板を倒した', '#ffd166');
+  }
+  return true;
+}
+function breakPallet(p){
+  p.state = 'broken';
+  if(p.collider){
+    var idx = colliders.indexOf(p.collider);
+    if(idx >= 0) colliders.splice(idx,1);
+    p.collider = null;
+  }
+  p.upGrp.visible = false;
+  p.downGrp.visible = false;
+  p.debrisGrp.visible = true;
+  rebuildGrid();
+  if(player && dist2d(player.x,player.z,p.x,p.z) < 26) toast('キラーが板を破壊した', '#ffb35c');
+}
+function nearestLocker(x, z, maxD, emptyOnly){
+  var best = null, bestD = maxD;
+  lockers.forEach(function(l){
+    if(emptyOnly && l.occupant) return;
+    var d = dist2d(x,z,l.x,l.z);
+    if(d < bestD){ bestD = d; best = l; }
+  });
+  return best;
+}
+function enterLocker(s, locker){
+  if(!isActive(s) || locker.occupant || s.inLocker) return false;
+  var seen = killer && dist2d(killer.x,killer.z,s.x,s.z) < 13 &&
+    losClear(killer.x,killer.z,s.x,s.z);
+  s.inLocker = locker;
+  locker.occupant = s;
+  locker.doorT = 1;
+  s.x = locker.x; s.z = locker.z;
+  s.moving = false;
+  s.unsealingStone = null;
+  s.interacting = null;
+  s.ai.mode = 'hide'; s.ai.hideT = 0;
+  if(seen && killer){
+    killer.checkLocker = locker;
+    killer.investigate = {x:locker.x, z:locker.z};
+    killer.lastSeenX = locker.x; killer.lastSeenZ = locker.z;
+  }
+  if(s.isPlayer) toast('ロッカーに隠れた（Eで出る）', '#a8d8ff');
+  return true;
+}
+function exitLocker(s){
+  var locker = s.inLocker;
+  if(!locker) return false;
+  s.inLocker = null;
+  locker.occupant = null;
+  locker.doorT = 1;
+  var front = lockerFront(locker, 1.2);
+  var np = collide(front.x, front.z, s.r);
+  s.x = np[0]; s.z = np[1];
+  s.hideCd = 10;
+  s.ai.mode = 'idle'; s.ai.thinkT = 0;
+  return true;
+}
+function playerContextAction(){
+  if(!player || !started || ended || player.vault) return null;
+  if(player.inLocker) return {kind:'lockerExit', target:player.inLocker, label:'Eでロッカーから出る'};
+  if(!isActive(player)) return null;
+  var best = null, bestD = 1e9;
+  pallets.forEach(function(p){
+    var d = dist2d(player.x,player.z,p.x,p.z);
+    if(p.state === 'up' && d < CFG.palletUseRange && d < bestD){
+      best = {kind:'dropPallet', target:p, label:(isTouch?'「板」ボタン':'Space') + 'で板を倒す'}; bestD = d;
+    } else if(p.state === 'down' && d < CFG.palletUseRange && d < bestD &&
+              Math.abs(vaultCoords(p,player.x,player.z).along) < 1.7){
+      best = {kind:'vaultPallet', target:p, label:(isTouch?'「板」ボタン':'Space') + 'で板を乗り越える'}; bestD = d;
+    }
+  });
+  windows.forEach(function(w){
+    var d = dist2d(player.x,player.z,w.x,w.z);
+    if(d < CFG.windowUseRange && d < bestD &&
+       Math.abs(vaultCoords(w,player.x,player.z).along) < 1.3){
+      best = {kind:'vaultWindow', target:w, label:(isTouch?'「板」ボタン':'Space') + 'で窓を乗り越える'}; bestD = d;
+    }
+  });
+  var locker = nearestLocker(player.x, player.z, CFG.lockerUseRange, true);
+  if(locker){
+    var dl = dist2d(player.x,player.z,locker.x,locker.z);
+    if(dl < bestD) best = {kind:'lockerEnter', target:locker, label:(isTouch?'「ロッカー」ボタン':'E') + 'でロッカーに隠れる'};
+  }
+  return best;
+}
+function pressAction(){
+  if(!started || ended) return;
+  if(sc.active && playerUnsealing){ pressTiming(); return; }
+  var ctx = playerContextAction();
+  if(!ctx) return;
+  if(ctx.kind === 'dropPallet') dropPallet(ctx.target, player);
+  else if(ctx.kind === 'vaultPallet') startVault(player, ctx.target, false);
+  else if(ctx.kind === 'vaultWindow') startVault(player, ctx.target, true);
+}
+function toggleLockerPlayer(){
+  var ctx = playerContextAction();
+  if(!ctx) return;
+  if(ctx.kind === 'lockerEnter') enterLocker(player, ctx.target);
+  else if(ctx.kind === 'lockerExit') exitLocker(player);
+}
+
 // ---------- input (from prototype, + ability) ----------
 var keys = {};
 var started = false, ended = false, startTime = 0;
@@ -659,8 +1091,8 @@ function strugglePress(code){
 }
 addEventListener('keydown', function(e){
   keys[e.code] = true;
-  if(e.code === 'KeyE') unsealHeld = true;
-  if(e.code === 'Space'){ e.preventDefault(); if(!e.repeat) pressTiming(); }
+  if(e.code === 'KeyE'){ unsealHeld = true; if(!e.repeat) toggleLockerPlayer(); }
+  if(e.code === 'Space'){ e.preventDefault(); if(!e.repeat) pressAction(); }
   if(e.code === 'KeyF' && !e.repeat) useAbility();
   if((e.code === 'KeyA' || e.code === 'KeyD') && !e.repeat) strugglePress(e.code);
 });
@@ -745,6 +1177,12 @@ document.getElementById('timingBtn').addEventListener('touchstart', function(e){
   e.preventDefault();
   if(player && player.state === 'carried') strugglePress(null);
   else pressTiming();
+}, {passive:false});
+document.getElementById('actionBtn').addEventListener('touchstart', function(e){
+  e.preventDefault(); pressAction();
+}, {passive:false});
+document.getElementById('lockerBtn').addEventListener('touchstart', function(e){
+  e.preventDefault(); toggleLockerPlayer();
 }, {passive:false});
 document.getElementById('abilityBtn').addEventListener('touchstart', function(e){
   e.preventDefault(); useAbility();
@@ -882,7 +1320,7 @@ function makeSurvivor(name, role, isPlayer, x, z){
     rescueProgress:0, healProgress:0, bleedTimer:0, reviveProgress:0, struggle:0, hook:null,
     hasteT:0, immuneT:0, cursed:false,
     stamina:CFG.staminaMax, staminaDelay:0, exhausted:false,
-    abilityCd:0, trapCd:0,
+    abilityCd:0, trapCd:0, inLocker:null, hideCd:0, vault:null,
     mesh:mesh, label:label, walkPhase:Math.random()*10, moving:false,
     ai:{mode:'idle', tx:x, tz:z, thinkT:Math.random()*0.4, stone:null, target:null, fleeT:0, repathT:0}
   };
@@ -909,7 +1347,8 @@ function setupMatch(){
     x:6, z:-22, yaw:0, r:0.65, mesh:km, moving:false, walkPhase:0,
     mode:'patrol', target:null, lastSeenX:0, lastSeenZ:0, loseT:0,
     patrolX:0, patrolZ:-14, waitT:0, investigate:null,
-    atkPhase:'none', atkT:0, atkCd:0, stunT:0, teleportCd:6, flashT:0, carrying:null
+    atkPhase:'none', atkT:0, atkCd:0, stunT:0, teleportCd:6, flashT:0, carrying:null,
+    isKiller:true, vault:null, action:null, checkLocker:null, lockerCheckCd:0
   };
   buildPartyHud();
 }
@@ -1118,7 +1557,7 @@ function detectRadiusFor(s){
   return r;
 }
 function killerCanSee(s){
-  if(!isActive(s)) return false;
+  if(!isActive(s) || s.inLocker) return false;
   var d = dist2d(killer.x,killer.z,s.x,s.z);
   var nearR = 8 * (s.role.id==='thief' ? 0.5 : 1);
   if(d < nearR) return true;
@@ -1147,11 +1586,29 @@ function pickPatrolPoint(){
   killer.patrolX = clamp(tx,-29,29);
   killer.patrolZ = clamp(tz,-29,29);
 }
+function openLockerByKiller(locker){
+  var k = killer;
+  locker.doorT = 1;
+  if(k.checkLocker === locker) k.checkLocker = null;
+  k.lockerCheckCd = 10;
+  var occ = locker.occupant;
+  if(occ){
+    occ.inLocker = null;
+    locker.occupant = null;
+    occ.x = k.x; occ.z = k.z;
+    pickupSurvivor(occ);
+    k.atkPhase = 'recover';
+    k.atkT = 0.8;
+    toast(occ.isPlayer ? 'ロッカーを開けられて捕まった！' : occ.name + ' がロッカーから引きずり出された！', '#ff5c5c');
+  }
+}
 function updateKiller(dt){
   var k = killer;
   k.atkCd = Math.max(0, k.atkCd - dt);
   k.teleportCd = Math.max(0, k.teleportCd - dt);
   k.flashT = Math.max(0, k.flashT - dt);
+  k.lockerCheckCd = Math.max(0, k.lockerCheckCd - dt);
+  if(k.vault){ k.moving = true; return; }
 
   // traps
   for(var ti=traps.length-1; ti>=0; ti--){
@@ -1168,7 +1625,22 @@ function updateKiller(dt){
   if(k.stunT > 0){
     k.stunT -= dt;
     k.moving = false;
+    k.action = null;
     if(k.stunT <= 0){ k.mode = 'patrol'; k.target = null; pickPatrolPoint(); }
+    return;
+  }
+  // busy action: breaking a pallet / opening a locker
+  if(k.action){
+    var act = k.action;
+    act.t += dt;
+    k.moving = false;
+    var actTarget = act.kind === 'break' ? act.pallet : act.locker;
+    k.yaw = angleLerp(k.yaw, Math.atan2(actTarget.x-k.x, actTarget.z-k.z), dt*7);
+    if(act.t >= act.dur){
+      k.action = null;
+      if(act.kind === 'break') breakPallet(act.pallet);
+      else if(act.kind === 'lockerOpen') openLockerByKiller(act.locker);
+    }
     return;
   }
   if(k.target && !isActive(k.target)){
@@ -1250,12 +1722,26 @@ function updateKiller(dt){
     return;
   }
 
+  // check a locker (saw someone enter, or searching the area)
+  if(k.checkLocker && (!k.target || k.target.inLocker || k.mode !== 'chase')){
+    var cl = k.checkLocker;
+    if(dist2d(k.x,k.z,cl.x,cl.z) < 2.1){
+      k.action = {kind:'lockerOpen', t:0, dur:CFG.lockerOpenTime, locker:cl};
+      k.moving = false;
+    } else {
+      var front = lockerFront(cl, 1.35);
+      moveToward(k, front.x, front.z, speed, dt);
+    }
+    return;
+  }
+
   if(k.mode === 'chase' && k.target && isActive(k.target)){
     var t = k.target;
     var d = dist2d(k.x,k.z,t.x,t.z);
     if(!killerCanSee(t)){
       k.loseT += dt;
       if(k.loseT > 4.5 || d > 34){
+        k.investigate = {x:k.lastSeenX, z:k.lastSeenZ};
         k.mode = 'patrol'; k.target = null; pickPatrolPoint();
       }
     } else {
@@ -1277,7 +1763,7 @@ function updateKiller(dt){
       }
       // attack
       if(k.atkPhase === 'none' && d < CFG.atkRange && k.atkCd <= 0 && t.immuneT <= 0 &&
-         losClear(k.x,k.z,t.x,t.z)){
+         !t.inLocker && losClear(k.x,k.z,t.x,t.z)){
         k.atkPhase = 'windup'; k.atkT = CFG.atkWindup;
       }
       if(k.atkPhase === 'windup'){
@@ -1313,6 +1799,18 @@ function updateKiller(dt){
     k.moving = false;
     return;
   }
+  if(k.investigate && k.lockerCheckCd <= 0 && !k.checkLocker){
+    var nearL = nearestLocker(k.investigate.x, k.investigate.z, 6.5, false);
+    var lkey = k.investigate.x + ',' + k.investigate.z;
+    if(nearL && k._lockerKey !== lkey){
+      k._lockerKey = lkey;
+      if(Math.random() < 0.6) k.checkLocker = nearL;
+    }
+  }
+  if(!k.checkLocker && k.lockerCheckCd <= 0 && Math.random() < dt*0.08){
+    var passL = nearestLocker(k.x, k.z, 2.3, false);
+    if(passL) k.checkLocker = passL;
+  }
   var destX = k.investigate ? k.investigate.x : k.patrolX;
   var destZ = k.investigate ? k.investigate.z : k.patrolZ;
   var remain = moveToward(k, destX, destZ, speed*0.82, dt);
@@ -1334,7 +1832,7 @@ function updateKiller(dt){
 function designatedRescuer(captured){
   var best = null, bestD = 1e9;
   survivors.forEach(function(s){
-    if(s.isPlayer || !isActive(s)) return;
+    if(s.isPlayer || !isActive(s) || s.inLocker) return;
     if(s.ai.rescueFor && s.ai.rescueFor !== captured &&
        (s.ai.rescueFor.state === 'captured' || s.ai.rescueFor.state === 'downed')) return;
     if(killer.target === s && killer.mode === 'chase') return;
@@ -1396,6 +1894,14 @@ function updateSurvivorCPU(s, dt){
   var ai = s.ai;
   s.unsealingStone = null;
   s.interacting = null;
+  s.hideCd = Math.max(0, s.hideCd - dt);
+  if(s.vault){ s.moving = true; return; }
+  if(s.inLocker){
+    ai.hideT = (ai.hideT || 0) + dt;
+    s.moving = false;
+    if(dist2d(s.x,s.z,killer.x,killer.z) > 17 || ai.hideT > 7) exitLocker(s);
+    return;
+  }
   if(s.state === 'downed'){
     // crawl away from the killer; if far enough, crawl toward nearest active ally
     ai.thinkT -= dt;
@@ -1442,6 +1948,25 @@ function updateSurvivorCPU(s, dt){
     }
     // hunter blind while fleeing
     if(s.role.id==='hunter' && s.abilityCd<=0 && dKiller < 8) tryBlind(s);
+    // drop a pallet when the killer is right behind
+    if(dKiller < 4.5){
+      for(var pi=0; pi<pallets.length; pi++){
+        var pal = pallets[pi];
+        if(pal.state !== 'up') continue;
+        if(dist2d(s.x,s.z,pal.x,pal.z) > 1.7) continue;
+        var cs = vaultCoords(pal, s.x, s.z), ck = vaultCoords(pal, killer.x, killer.z);
+        if((cs.perp >= 0) !== (ck.perp >= 0) ||
+           dist2d(killer.x,killer.z,pal.x,pal.z) < CFG.palletStunRange * 1.6){
+          dropPallet(pal, s);
+          break;
+        }
+      }
+    }
+    // hide in a locker when out of the killer's sight
+    if(s.hideCd <= 0 && dKiller > 7.5 && !losClear(killer.x,killer.z,s.x,s.z)){
+      var lk = nearestLocker(s.x, s.z, 2.6, true);
+      if(lk && enterLocker(s, lk)) return;
+    }
     moveToward(s, ai.tx, ai.tz, flee, dt);
     if(ai.fleeT <= 0 && dKiller > 17 && !chased){ ai.mode = 'idle'; ai.thinkT = 0; }
     return;
@@ -1510,7 +2035,7 @@ function updateSurvivorCPU(s, dt){
 
 // ---------- player interaction ----------
 function playerInteractTarget(){
-  if(!player || !isActive(player)) return null;
+  if(!player || !isActive(player) || player.inLocker || player.vault) return null;
   var i, s, best = null, bestD = 2.9;
   for(i=0;i<survivors.length;i++){
     s = survivors[i];
@@ -1655,6 +2180,7 @@ function updateHud(t){
     else if(s.state==='captured'){ label='吊るされ中 残り' + Math.ceil(s.rescueTimer) + '秒'; cls='st-captured'; }
     else if(s.state==='dead'){ label='脱落'; cls='st-dead'; }
     else { label='脱出'; cls='st-escaped'; }
+    if(s.inLocker) label += '・隠れ中';
     s.hudRow.innerHTML = s.name + '（' + s.role.name + '） <span class="' + cls + '">' + label + '</span>';
   });
   // killer warning
@@ -1716,6 +2242,19 @@ function animate(){
   hooks.forEach(function(h){
     h.glow.material.opacity = h.occupant ? 0.65 + 0.3*Math.sin(t*6) : 0.28;
   });
+  pallets.forEach(function(p){
+    if(p.state === 'down' && p.animT < 1){
+      p.animT = Math.min(1, p.animT + dt/0.32);
+      p.upGrp.rotation.x = -p.animT * 1.35;
+      if(p.animT >= 1){ p.upGrp.visible = false; p.downGrp.visible = true; }
+    }
+  });
+  lockers.forEach(function(l){
+    if(l.doorT > 0){
+      l.doorT = Math.max(0, l.doorT - dt*1.3);
+      l.doorPivot.rotation.y = -Math.sin(Math.min(1,l.doorT)*Math.PI) * 1.8;
+    }
+  });
 
   if(started && !ended){
     timerEl.textContent = fmtTime(now - startTime);
@@ -1726,9 +2265,13 @@ function animate(){
       s.immuneT = Math.max(0, s.immuneT - dt);
       s.abilityCd = Math.max(0, s.abilityCd - dt);
       s.trapCd = Math.max(0, s.trapCd - dt);
-      s.cursed = killer.type==='wraith' && isActive(s) &&
+      s.cursed = killer.type==='wraith' && isActive(s) && !s.inLocker &&
         dist2d(s.x,s.z,killer.x,killer.z) < CFG.curseRadius;
     });
+
+    // vault movement (windows / pallets)
+    updateVault(killer, dt);
+    survivors.forEach(function(s){ updateVault(s, dt); });
 
     // AI
     updateKiller(dt);
@@ -1753,7 +2296,7 @@ function animate(){
     var interacting = unsealHeld && interact && isActive(player);
     playerUnsealing = (interacting && interact.kind==='unseal') ? interact.target : null;
     var mf = 0, ms = 0;
-    if(isActive(player) || player.state === 'downed'){
+    if((isActive(player) || player.state === 'downed') && !player.vault && !player.inLocker){
       if(keys['KeyW'] || keys['ArrowUp']) mf += 1;
       if(keys['KeyS'] || keys['ArrowDown']) mf -= 1;
       if(keys['KeyD']) ms += 1;
@@ -1781,9 +2324,13 @@ function animate(){
     var sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
     var vx = (-sin*mf + cos*ms) * speed;
     var vz = (-cos*mf - sin*ms) * speed;
-    var np = collide(player.x + vx*dt, player.z + vz*dt, player.r);
-    player.moving = Math.hypot(np[0]-player.x, np[1]-player.z) > 0.001;
-    player.x = np[0]; player.z = np[1];
+    if(player.vault || player.inLocker){
+      player.moving = !!player.vault;
+    } else {
+      var np = collide(player.x + vx*dt, player.z + vz*dt, player.r);
+      player.moving = Math.hypot(np[0]-player.x, np[1]-player.z) > 0.001;
+      player.x = np[0]; player.z = np[1];
+    }
     if(mLen > 0.1 && !interacting) bobPhase += dt * (dashing ? 11 : 8);
 
     // ---- unsealing contributions ----
@@ -1859,7 +2406,8 @@ function animate(){
             : (helper.interacting && helper.interacting.kind==='heal' && helper.interacting.target===target);
           if(helping) hrate += helper.role.id==='healer' ? 2 : 1;
           // healer aura: slow auto-heal nearby
-          if(helper.role.id==='healer' && dist2d(helper.x,helper.z,target.x,target.z) < 6)
+          if(helper.role.id==='healer' && !helper.inLocker && !target.inLocker &&
+             dist2d(helper.x,helper.z,target.x,target.z) < 6)
             hrate += 0.5;
         });
         if(hrate > 0){
@@ -1938,6 +2486,19 @@ function animate(){
       progressWrap.style.display = 'none';
     }
     var holdLabel = isTouch ? '「解く」長押し' : 'E長押し';
+    var ctxAction = playerContextAction();
+    document.getElementById('lockerView').style.display = player.inLocker ? 'block' : 'none';
+    if(isTouch){
+      var ab = document.getElementById('actionBtn'), lb = document.getElementById('lockerBtn');
+      if(ctxAction && (ctxAction.kind==='dropPallet' || ctxAction.kind==='vaultPallet' || ctxAction.kind==='vaultWindow')){
+        ab.textContent = ctxAction.kind==='dropPallet' ? '板を倒す' : '乗り越える';
+        ab.style.display = 'flex';
+      } else ab.style.display = 'none';
+      if(ctxAction && (ctxAction.kind==='lockerEnter' || ctxAction.kind==='lockerExit')){
+        lb.textContent = ctxAction.kind==='lockerEnter' ? '隠れる' : '出る';
+        lb.style.display = 'flex';
+      } else lb.style.display = 'none';
+    }
     if(!isTouch && document.pointerLockElement !== renderer.domElement && !fallbackLook){
       promptEl.textContent = 'クリックで視点操作に戻る';
       promptEl.style.display = 'block';
@@ -1949,6 +2510,9 @@ function animate(){
       promptEl.style.display = 'block';
     } else if(player.state==='downed'){
       promptEl.textContent = 'ダウンした！這って逃げよう。仲間が起こしてくれる';
+      promptEl.style.display = 'block';
+    } else if(ctxAction && !interacting){
+      promptEl.textContent = ctxAction.label;
       promptEl.style.display = 'block';
     } else if(interact && !interacting){
       promptEl.textContent = interact.kind==='rescue' ? holdLabel + 'で ' + interact.target.name + ' を救出'
@@ -1974,6 +2538,7 @@ function animate(){
   survivors.forEach(function(s){
     if(s.isPlayer) return;
     var g = s.mesh.grp;
+    g.visible = !s.inLocker && s.state !== 'escaped';
     g.position.x = s.x; g.position.z = s.z;
     g.rotation.y = s.yaw;
     if(s.moving) s.walkPhase += dt * 9;
@@ -2048,7 +2613,13 @@ function animate(){
     var eyeH = player.state==='downed' ? 0.5
       : player.state==='carried' ? 1.95
       : player.state==='captured' ? 1.9 : 1.7;
-    camera.position.set(player.x, eyeH + (player.state==='downed' ? 0 : Math.sin(bobPhase)*0.045), player.z);
+    if(player.vault) eyeH += Math.sin(Math.PI * Math.min(1, player.vault.t/player.vault.dur)) * 0.45;
+    var camX = player.x, camZ = player.z;
+    if(player.inLocker){
+      var lf = lockerFront(player.inLocker, 0.15);
+      camX = lf.x; camZ = lf.z; eyeH = 1.62;
+    }
+    camera.position.set(camX, eyeH + (player.state==='downed' || player.inLocker ? 0 : Math.sin(bobPhase)*0.045), camZ);
     camera.rotation.order = 'YXZ';
     camera.rotation.y = player.yaw;
     camera.rotation.x = player.pitch;
