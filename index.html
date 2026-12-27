@@ -877,32 +877,39 @@ var pallets = palletDefs.map(function(def){
   var grp = new THREE.Group();
   grp.position.set(x,0,z);
   grp.rotation.y = axis === 'x' ? 0 : Math.PI/2;
-  // standing pallet: leaning planks
+  // standing pallet: upright panel (DbD-style, vertical before dropping)
   var upGrp = new THREE.Group();
   for(var i=0;i<4;i++){
-    var plank = new THREE.Mesh(new THREE.BoxGeometry(3.2,0.3,0.09), i%2 ? woodMat : woodDarkMat);
-    plank.position.set(0, 0.35 + i*0.44, -0.1 + i*0.07);
-    plank.rotation.x = -0.16;
+    var plank = new THREE.Mesh(new THREE.BoxGeometry(3.2,0.42,0.09), i%2 ? woodMat : woodDarkMat);
+    plank.position.set(0, 0.3 + i*0.45, 0);
     upGrp.add(plank);
   }
   [-1.35,0,1.35].forEach(function(dx){
     var post = new THREE.Mesh(new THREE.BoxGeometry(0.16,1.95,0.14), woodDarkMat);
-    post.position.set(dx,0.95,-0.02);
-    post.rotation.x = -0.16;
+    post.position.set(dx,0.95,0.06);
     upGrp.add(post);
   });
   grp.add(upGrp);
-  // dropped pallet: planks flat on the ground
+  // dropped pallet: diagonal ramp resting at an angle (DbD-style)
   var downGrp = new THREE.Group();
+  var ramp = new THREE.Group();
+  ramp.rotation.x = -1.05;
   for(var j=0;j<4;j++){
-    var dp = new THREE.Mesh(new THREE.BoxGeometry(3.2,0.09,0.34), j%2 ? woodDarkMat : woodMat);
-    dp.position.set(0, 0.1 + (j===1||j===2 ? 0.07 : 0), -0.55 + j*0.37);
-    downGrp.add(dp);
+    var dp = new THREE.Mesh(new THREE.BoxGeometry(3.2,0.42,0.09), j%2 ? woodDarkMat : woodMat);
+    dp.position.set(0, 0.3 + j*0.45, 0);
+    ramp.add(dp);
   }
   [-1.35,0,1.35].forEach(function(dx){
-    var cross = new THREE.Mesh(new THREE.BoxGeometry(0.18,0.13,1.5), woodDarkMat);
-    cross.position.set(dx,0.2,0);
-    downGrp.add(cross);
+    var cross = new THREE.Mesh(new THREE.BoxGeometry(0.16,1.95,0.14), woodDarkMat);
+    cross.position.set(dx,0.95,0.06);
+    ramp.add(cross);
+  });
+  downGrp.add(ramp);
+  // legs propping up the raised edge
+  [-1.35,1.35].forEach(function(dx){
+    var leg = new THREE.Mesh(new THREE.BoxGeometry(0.16,0.85,0.16), woodDarkMat);
+    leg.position.set(dx,0.42,-1.38);
+    downGrp.add(leg);
   });
   downGrp.visible = false;
   grp.add(downGrp);
@@ -2852,7 +2859,7 @@ function animate(){
   pallets.forEach(function(p){
     if(p.state === 'down' && p.animT < 1){
       p.animT = Math.min(1, p.animT + dt/0.18);
-      p.upGrp.rotation.x = -p.animT * 1.35;
+      p.upGrp.rotation.x = -p.animT * 1.05;
       if(p.animT >= 1){ p.upGrp.visible = false; p.downGrp.visible = true; }
     }
   });
