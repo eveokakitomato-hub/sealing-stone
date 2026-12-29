@@ -6,7 +6,10 @@ const http = require('http');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
-const MAX_PLAYERS = 5; // キラー1 + 逃げる側4
+const MAX_PLAYERS = 5; // キラー1 + サバイバー4
+const ROLE_IDS = ['mage','scout','healer','decoy','thief','miko','hunter','smith'];
+const KILLER_IDS = ['knight','beast','wraith'];
+const CPU_NAMES = ['ユキ','ソラ','レン','ハナ','カイ','ミオ','リン','タク'];
 
 const server = http.createServer((req, res) => {
   if (req.url === '/health') {
@@ -19,7 +22,7 @@ const server = http.createServer((req, res) => {
 });
 
 const wss = new WebSocketServer({ server });
-const rooms = new Map(); // code -> {code, hostId, started, members: Map<clientId, member>}
+const rooms = new Map(); // code -> {code, hostId, started, phase, members: Map<clientId, member>}
 let nextClientId = 1;
 
 function makeRoomCode() {
@@ -36,21 +39,76 @@ function send(ws, obj) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
 }
 
-function roomState(room) {
+function maskedMember(member, viewer) {
+  const out = {
+    id: member.id, name: member.name, faction: member.faction,
+    roleId: member.roleId, killerId: member.killerId, inLobby: !!member.inLobby
+  };
+  // 片方向の秘匿: サバイバーにはキラーの種類を見せない。
+  // キラーにはサバイバーの役職が見える（ユーザー訂正仕様）。
+  if (viewer && viewer.faction === 'survivor' && member.id !== viewer.id) {
+    out.killerId = null;
+  }
+  return out;
+}
+
+function roomStateFor(room, viewer) {
   return {
     type: 'room',
     code: room.code,
     hostId: room.hostId,
     started: room.started,
-    members: Array.from(room.members.values()).map(m => ({
-      id: m.id, name: m.name, faction: m.faction, roleId: m.roleId, killerId: m.killerId
-    }))
+    phase: room.phase,
+    allInLobby: Array.from(room.members.values()).every(m => m.inLobby),
+    members: Array.from(room.members.values()).map(m => maskedMember(m, viewer))
   };
 }
 
 function broadcastRoom(room) {
-  const state = roomState(room);
-  room.members.forEach(m => send(m.ws, state));
+  room.members.forEach(m => send(m.ws, roomStateFor(room, m)));
+}
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function buildStartConfig(room) {
+  const members = Array.from(room.members.values());
+  const killerMember = members.find(m => m.faction === 'killer');
+  const survivorMembers = members.filter(m => m.faction === 'survivor');
+  const usedRoles = survivorMembers.map(m => m.roleId);
+  const cpuRoles = shuffle(ROLE_IDS.filter(id => usedRoles.indexOf(id) < 0));
+  const names = shuffle(CPU_NAMES);
+  const survivors = survivorMembers.map(m => ({
+    clientId: m.id, name: m.name, roleId: m.roleId
+  }));
+  let ci = 0;
+  while (survivors.length < 4) {
+    survivors.push({
+      clientId: null, name: names[ci],
+      roleId: cpuRoles[ci % cpuRoles.length]
+    });
+    ci++;
+  }
+  return {
+    survivors,
+    killer: killerMember
+      ? { clientId: killerMember.id, name: killerMember.name, killerId: killerMember.killerId }
+      : { clientId: null, name: null, killerId: KILLER_IDS[Math.floor(Math.random() * KILLER_IDS.length)] }
+  };
+}
+
+function maskedStartConfig(config, viewer) {
+  const copy = JSON.parse(JSON.stringify(config));
+  // サバイバーのゲストにはキラー種を送らない。キラーのゲストには
+  // サバイバー役職をそのまま送る。ホストだけがシミュレーション用に全情報を持つ。
+  if (viewer.faction === 'survivor') copy.killer.killerId = null;
+  return copy;
 }
 
 function sanitizeName(name) {
@@ -73,10 +131,10 @@ wss.on('connection', (ws) => {
       if (room) return;
       const code = makeRoomCode();
       if (!code) { send(ws, { type: 'error', message: '部屋を作れませんでした' }); return; }
-      room = { code, hostId: clientId, started: false, members: new Map() };
+      room = { code, hostId: clientId, started: false, phase: 'lobby', members: new Map() };
       room.members.set(clientId, {
         id: clientId, ws, name: sanitizeName(msg.name),
-        faction: 'survivor', roleId: msg.roleId || 'mage', killerId: msg.killerId || 'knight'
+        faction: 'survivor', roleId: ROLE_IDS.includes(msg.roleId) ? msg.roleId : 'mage', killerId: KILLER_IDS.includes(msg.killerId) ? msg.killerId : 'knight', inLobby: true
       });
       rooms.set(code, room);
       broadcastRoom(room);
@@ -88,12 +146,12 @@ wss.on('connection', (ws) => {
       const code = String(msg.code || '').trim().toUpperCase();
       const target = rooms.get(code);
       if (!target) { send(ws, { type: 'error', message: 'その部屋コードの部屋が見つかりません' }); return; }
-      if (target.started) { send(ws, { type: 'error', message: 'その試合はもう始まっています' }); return; }
+      if (target.phase === 'playing') { send(ws, { type: 'error', message: 'その試合はもう始まっています' }); return; }
       if (target.members.size >= MAX_PLAYERS) { send(ws, { type: 'error', message: '部屋が満員です（最大5人）' }); return; }
       room = target;
       room.members.set(clientId, {
         id: clientId, ws, name: sanitizeName(msg.name),
-        faction: 'survivor', roleId: msg.roleId || 'mage', killerId: msg.killerId || 'knight'
+        faction: 'survivor', roleId: ROLE_IDS.includes(msg.roleId) ? msg.roleId : 'mage', killerId: KILLER_IDS.includes(msg.killerId) ? msg.killerId : 'knight', inLobby: true
       });
       broadcastRoom(room);
       return;
@@ -104,7 +162,7 @@ wss.on('connection', (ws) => {
     if (!me) return;
 
     if (msg.type === 'select') {
-      if (room.started) return;
+      if (!me.inLobby) return;
       const faction = msg.faction === 'killer' ? 'killer' : 'survivor';
       if (faction === 'killer') {
         // キラー枠は1人だけ
@@ -121,26 +179,59 @@ wss.on('connection', (ws) => {
           if (m.id !== clientId && m.faction === 'survivor') survivors++;
         }
         if (survivors >= 4) {
-          send(ws, { type: 'error', message: '逃げる側の枠が満員です' });
+          send(ws, { type: 'error', message: 'サバイバーの枠が満員です' });
           broadcastRoom(room);
           return;
         }
       }
       me.faction = faction;
-      if (typeof msg.roleId === 'string') me.roleId = msg.roleId;
-      if (typeof msg.killerId === 'string') me.killerId = msg.killerId;
+      if (ROLE_IDS.includes(msg.roleId)) me.roleId = msg.roleId;
+      if (KILLER_IDS.includes(msg.killerId)) me.killerId = msg.killerId;
       if (typeof msg.name === 'string') me.name = sanitizeName(msg.name);
       broadcastRoom(room);
       return;
     }
 
     if (msg.type === 'start') {
-      if (clientId !== room.hostId || room.started) return;
+      if (clientId !== room.hostId || room.phase === 'playing') return;
+      if (!Array.from(room.members.values()).every(m => m.inLobby)) {
+        send(ws, { type: 'error', message: '全員が待機画面に戻るまで開始できません' });
+        broadcastRoom(room);
+        return;
+      }
+      const config = buildStartConfig(room);
       room.started = true;
-      // ホストが組み立てた開始設定を全員へ配る
+      room.phase = 'playing';
+      room.members.forEach(m => { m.inLobby = false; });
+      // ホストにはシミュレーション用の全情報、ゲストには受信者ごとに
+      // マスクした開始設定を送る。
       room.members.forEach(m => {
-        if (m.id !== clientId) send(m.ws, { type: 'start', config: msg.config });
+        send(m.ws, {
+          type: 'start',
+          config: m.id === room.hostId ? config : maskedStartConfig(config, m)
+        });
       });
+      broadcastRoom(room);
+      return;
+    }
+
+    if (msg.type === 'matchEnded') {
+      if (clientId !== room.hostId || room.phase !== 'playing') return;
+      room.phase = 'results';
+      broadcastRoom(room);
+      return;
+    }
+
+    if (msg.type === 'returnLobby') {
+      if (room.phase === 'lobby') { me.inLobby = true; broadcastRoom(room); return; }
+      // 結果画面から部屋を抜けずに待機画面へ戻る。ホストの終了通知と
+      // 前後してもよいよう、playing 中の returnLobby も結果フェーズとして扱う。
+      room.phase = 'results';
+      me.inLobby = true;
+      if (Array.from(room.members.values()).every(m => m.inLobby)) {
+        room.started = false;
+        room.phase = 'lobby';
+      }
       broadcastRoom(room);
       return;
     }
@@ -171,7 +262,16 @@ wss.on('connection', (ws) => {
       const host = room.members.get(room.hostId);
       if (host) send(host.ws, { type: 'peerLeft', clientId });
       if (room.members.size === 0) rooms.delete(room.code);
-      else broadcastRoom(room);
+      else {
+        // 結果画面で切断した人は待機画面では空き枠（CPU）として扱い、
+        // 残り全員が戻っていれば次の試合を開始できる状態にする。
+        if (room.phase === 'results' &&
+            Array.from(room.members.values()).every(m => m.inLobby)) {
+          room.started = false;
+          room.phase = 'lobby';
+        }
+        broadcastRoom(room);
+      }
     }
     room = null;
   });
