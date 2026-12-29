@@ -4099,7 +4099,7 @@ function angDiff(a, b){
   return d;
 }
 
-// ---- 視界: 遮蔽ブロッカー（壁・ロッカー・棚・石・フック・立てた板など） ----
+// ---- 視界: 遮蔽ブロッカー（壁・ロッカー・棚・石・フックなど。板は遮らない） ----
 function visionBlockers(ox, oz, R){
   var out = [];
   for(var i=0;i<colliders.length;i++){
@@ -4108,14 +4108,7 @@ function visionBlockers(ox, oz, R){
     if(c.maxX < ox-R-2 || c.minX > ox+R+2 || c.maxZ < oz-R-2 || c.minZ > oz+R+2) continue;
     out.push(c);
   }
-  for(var j=0;j<pallets.length;j++){
-    var p = pallets[j];
-    if(p.state !== 'up') continue;
-    if(Math.abs(p.x-ox) > R+2 || Math.abs(p.z-oz) > R+2) continue;
-    out.push(p.axis==='x'
-      ? {minX:p.x-1.6, maxX:p.x+1.6, minZ:p.z-0.22, maxZ:p.z+0.22, h:1.95}
-      : {minX:p.x-0.22, maxX:p.x+0.22, minZ:p.z-1.6, maxZ:p.z+1.6, h:1.95});
-  }
+  // 板は視界を遮らない（ユーザー指示）
   return out;
 }
 function rayBoxDist(ox, oz, dx, dz, c){
