@@ -149,20 +149,6 @@
   .favBtn { pointer-events:auto; margin-top:10px; background:linear-gradient(135deg,#c89a3a,#8a6a1e); color:#fff;
     border:none; border-radius:10px; padding:10px 22px; font-size:15px; font-weight:800; cursor:pointer; }
   .favBtn:disabled { background:rgba(90,100,130,.6); cursor:default; }
-  .customBox { display:flex; gap:18px; align-items:center; background:rgba(10,14,30,.78);
-    border:1px solid rgba(255,217,138,.45); border-radius:18px; padding:14px 20px;
-    max-width:min(680px,94vw); text-align:left; }
-  .customBox canvas { flex:0 0 auto; }
-  .customSide { display:flex; flex-direction:column; gap:5px; min-width:250px; }
-  .customRow { display:flex; align-items:center; gap:8px; }
-  .customLabel { width:64px; font-size:13px; font-weight:800; color:#a9b8e4; }
-  .customVal { flex:1; text-align:center; font-size:14px; font-weight:800; color:#eef2ff;
-    background:rgba(40,52,96,.6); border-radius:8px; padding:4px 0; }
-  .customArrow { pointer-events:auto; background:rgba(40,52,96,.9); color:#ffd98a;
-    border:1px solid rgba(255,217,138,.5); border-radius:8px; width:34px; height:28px;
-    font-size:13px; cursor:pointer; }
-  #customNote { font-size:12px; color:#a9b8e4; margin:4px 0; }
-  @media (max-width:640px){ .customBox { flex-direction:column; } .customSide { min-width:min(300px,86vw); } }
   .charGrid { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; max-width:820px; }
   .charCard { pointer-events:auto; width:104px; background:rgba(16,22,44,.82); border:2px solid rgba(140,160,255,.35);
     border-radius:14px; padding:8px 4px 6px; cursor:pointer; color:#eef2ff; font-size:14px; font-weight:800; position:relative; }
@@ -281,7 +267,7 @@
       <button class="homeMenuBtn" id="menuAbilityBtn"><span class="menuIcon">✨</span><span>アビリティ<small>各キャラの能力とクールダウン</small></span></button>
       <button class="homeMenuBtn" id="menuFriendBtn"><span class="menuIcon">👥</span><span>フレンド<small>自分の名前・最近遊んだ人・部屋コード共有</small></span></button>
     </div>
-    <p id="versionTag">2D版 v4</p>
+    <p id="versionTag">2D版 v5</p>
   </div>
   <div class="screenPanel" id="playPanel">
   <button class="backBtn" id="playBackBtn">← ホームへ戻る</button>
@@ -334,15 +320,6 @@
         <p id="charDetailDesc"></p>
         <p id="charDetailAbility"></p>
         <button class="favBtn" id="charFavBtn">★ お気に入りにする</button>
-      </div>
-    </div>
-    <h2>マイキャラ（サバイバーの見た目カスタマイズ）</h2>
-    <div class="customBox">
-      <canvas id="customCanvas" width="170" height="180"></canvas>
-      <div class="customSide">
-        <div id="customRows"></div>
-        <p id="customNote"></p>
-        <button class="favBtn" id="customResetBtn">役職プリセットに戻す</button>
       </div>
     </div>
     <h2>サバイバー</h2>
@@ -576,140 +553,30 @@ var KILLERS = [
 ];
 var CPU_NAMES = ['ユキ','ソラ','レン','ハナ','カイ','ミオ','リン','タク'];
 
-// ---------- キャラクターパーツ（サバイバー専用・オリキャラ作成の土台） ----------
-// 見た目は「パーツの組み合わせ」で決まる。各役職はプリセット（組み合わせ）で、
-// プレイヤーはマイキャラとしてパーツを差し替えられる。パーツを増やすときは
-// ここのカタログに1件足し、drawBean の対応する描画分岐に1件足すだけでよい。
-var CHAR_PARTS = {
-  hair: [   // 髪型
-    {id:'long',  name:'ロング'},
-    {id:'twin',  name:'ツインテール'},
-    {id:'pony',  name:'ポニーテール'},
-    {id:'bob',   name:'ボブ'},
-    {id:'short', name:'ショート'},
-    {id:'spiky', name:'ツンツン'}
-  ],
-  hairColor: [  // 髪色 {main, shade(影), hi(ハイライト)}
-    {id:'brown',  name:'茶色',     main:'#8a5a44', shade:'#6e4534', hi:'#b98a6e'},
-    {id:'black',  name:'黒',       main:'#3d3348', shade:'#2a2336', hi:'#6a5f82'},
-    {id:'blond',  name:'金髪',     main:'#f2d492', shade:'#d9b96a', hi:'#fff0c0'},
-    {id:'pink',   name:'ピンク',   main:'#f7a8c4', shade:'#e07fa4', hi:'#ffd3e2'},
-    {id:'blue',   name:'青',       main:'#6ea8e8', shade:'#4a7fc4', hi:'#a8ccf5'},
-    {id:'green',  name:'緑',       main:'#6fc48a', shade:'#4a9a66', hi:'#a8e2bc'},
-    {id:'purple', name:'紫',       main:'#9a7fd4', shade:'#7558b4', hi:'#c4aef0'},
-    {id:'red',    name:'赤',       main:'#d96a5a', shade:'#b44a3e', hi:'#f2a094'},
-    {id:'silver', name:'銀',       main:'#d8dce8', shade:'#aab2c4', hi:'#ffffff'},
-    {id:'orange', name:'オレンジ', main:'#f29a4a', shade:'#d67c2e', hi:'#ffc488'}
-  ],
-  eyeColor: [   // 瞳の色 {main, deep(上部), hi(下部の光)}
-    {id:'teal',   name:'青緑', main:'#3fb6b2', deep:'#1e6e7a', hi:'#b8f0d8'},
-    {id:'blue',   name:'青',   main:'#4a8fe8', deep:'#2456a8', hi:'#bcd8ff'},
-    {id:'brown',  name:'茶',   main:'#a06a3c', deep:'#5e3a1e', hi:'#f2d492'},
-    {id:'green',  name:'緑',   main:'#4cb46a', deep:'#22663c', hi:'#c4f0c8'},
-    {id:'pink',   name:'ピンク', main:'#f27fa8', deep:'#b43a6e', hi:'#ffd3e2'},
-    {id:'purple', name:'紫',   main:'#8a6ae0', deep:'#4e348f', hi:'#d9c2ff'},
-    {id:'red',    name:'赤',   main:'#e04a4a', deep:'#8f1e1e', hi:'#ffc4b8'},
-    {id:'gold',   name:'金',   main:'#e8b13c', deep:'#9a6e14', hi:'#fff0b8'},
-    {id:'gray',   name:'灰',   main:'#8a93a8', deep:'#4c5468', hi:'#e2e8f5'}
-  ],
-  skin: [       // 肌の色
-    {id:'fair',  name:'色白',   main:'#fff1e6', shade:'#f5d9c4'},
-    {id:'cream', name:'クリーム', main:'#ffe6d2', shade:'#f2c8a8'},
-    {id:'tan',   name:'小麦',   main:'#f2c49a', shade:'#dda878'},
-    {id:'brown', name:'褐色',   main:'#c98a5e', shade:'#a86e46'}
-  ],
-  outfit: [     // 服の形
-    {id:'dress',  name:'ワンピース'},
-    {id:'robe',   name:'ローブ'},
-    {id:'shirt',  name:'シャツ'},
-    {id:'hakama', name:'巫女装束'},
-    {id:'apron',  name:'エプロン'},
-    {id:'cloak',  name:'マント'},
-    {id:'hoodie', name:'パーカー'}
-  ],
-  outfitColor: [  // 服の色 {main, shade, accent}
-    {id:'white',  name:'白',       main:'#fdf6ee', shade:'#e8dcc8', accent:'#f2a8b8'},
-    {id:'blue',   name:'青',       main:'#7fb2f0', shade:'#5a8fd4', accent:'#eaf3ff'},
-    {id:'pink',   name:'ピンク',   main:'#f9c4d8', shade:'#eba3c0', accent:'#ffffff'},
-    {id:'green',  name:'緑',       main:'#8fd4a8', shade:'#64b483', accent:'#fff6d8'},
-    {id:'orange', name:'オレンジ', main:'#ffb35c', shade:'#e8943c', accent:'#fff2dd'},
-    {id:'purple', name:'紫',       main:'#b49ae8', shade:'#9378d4', accent:'#efe6ff'},
-    {id:'red',    name:'赤',       main:'#f08a8a', shade:'#d46464', accent:'#fff0e6'},
-    {id:'brown',  name:'茶',       main:'#c49a6e', shade:'#a37c52', accent:'#f7ead2'},
-    {id:'navy',   name:'紺',       main:'#4a5a8f', shade:'#36466e', accent:'#c9d6ff'},
-    {id:'black',  name:'黒',       main:'#4c4458', shade:'#362f42', accent:'#d9c2ff'}
-  ],
-  accessory: [  // 頭の小物
-    {id:'none',     name:'なし'},
-    {id:'ribbon',   name:'リボン'},
-    {id:'flower',   name:'花飾り'},
-    {id:'cap',      name:'キャップ'},
-    {id:'hat',      name:'とんがり帽子'},
-    {id:'nurse',    name:'ナースキャップ'},
-    {id:'star',     name:'星飾り'},
-    {id:'headband', name:'鉢巻'},
-    {id:'feather',  name:'羽根飾り'},
-    {id:'cat',      name:'猫耳'}
-  ]
+// ---------- キャラクターデザイン（サバイバーは役職ごとの固定デザイン） ----------
+// フォールガイズ系のゼリー豆型。役職は体の色・模様・小物・道具で区別する。
+// body/shade: 体の色、pattern/patternColor: 模様、face: 顔プレートの色、
+// accessory/accent: 頭の小物、item: 役職の道具、shoe: 足の色。
+var ROLE_DESIGNS = {
+  mage:   {body:'#5a7fe8', shade:'#3a56b8', pattern:'star',   patternColor:'#ffe98a',
+           face:'#ffe3c8', accessory:'hat',      accent:'#3a4a9f', item:'staff',    shoe:'#33427e'},
+  scout:  {body:'#4fbf7a', shade:'#2e8f5b', pattern:'stripe', patternColor:'rgba(255,255,255,.9)',
+           face:'#ffd9b8', accessory:'cap',      accent:'#2e8f5b', item:'backpack', shoe:'#6a4a2c'},
+  healer: {body:'#f7c9d8', shade:'#e89ab4', pattern:'cross',  patternColor:'#e84a5a',
+           face:'#fff0e2', accessory:'nurse',    accent:'#ffffff', item:'medbag',   shoe:'#e84a5a'},
+  decoy:  {body:'#ff9a3c', shade:'#e07a1e', pattern:'dots',   patternColor:'#ffe98a',
+           face:'#ffd9b8', accessory:'star',     accent:'#ffd93c', item:'flag',     shoe:'#c95a1e'},
+  thief:  {body:'#4a4468', shade:'#322c4c', pattern:'belt',   patternColor:'#2a2440',
+           face:'#e8c9a8', accessory:'hood',     accent:'#37304f', item:'sack',     shoe:'#241f38', mask:true},
+  miko:   {body:'#fdf3ec', shade:'#e8c9c0', pattern:'hakama', patternColor:'#d93c4a',
+           face:'#fff0e2', accessory:'ribbon',   accent:'#e84a5a', item:'ofuda',    shoe:'#8a3a44'},
+  hunter: {body:'#3f8f6a', shade:'#2a6a4c', pattern:'zigzag', patternColor:'#ffe9b8',
+           face:'#ffd9b8', accessory:'feather',  accent:'#7fd4c9', item:'bow',      shoe:'#5a4028'},
+  smith:  {body:'#c98a4a', shade:'#a06a32', pattern:'belt',   patternColor:'#5a4028',
+           face:'#f2c49a', accessory:'headband', accent:'#e8e2d4', item:'hammer',   shoe:'#4a3420'}
 };
-// 役職プリセット（パーツの組み合わせ）。item は役職の手持ち／背負い道具で、
-// カスタマイズ対象外（役職が分かるように固定）。
-var ROLE_PRESETS = {
-  mage:   {hair:'long',  hairColor:'blue',   eyeColor:'blue',   skin:'fair',
-           outfit:'robe',   outfitColor:'blue',   accessory:'hat',      item:'staff'},
-  scout:  {hair:'short', hairColor:'green',  eyeColor:'green',  skin:'cream',
-           outfit:'shirt',  outfitColor:'green',  accessory:'cap',      item:'backpack'},
-  healer: {hair:'twin',  hairColor:'pink',   eyeColor:'pink',   skin:'fair',
-           outfit:'dress',  outfitColor:'white',  accessory:'nurse',    item:'medbag'},
-  decoy:  {hair:'spiky', hairColor:'orange', eyeColor:'gold',   skin:'tan',
-           outfit:'hoodie', outfitColor:'orange', accessory:'star',     item:'flag'},
-  thief:  {hair:'bob',   hairColor:'purple', eyeColor:'purple', skin:'cream',
-           outfit:'cloak',  outfitColor:'navy',   accessory:'none',     item:'sack', mask:true},
-  miko:   {hair:'long',  hairColor:'black',  eyeColor:'red',    skin:'fair',
-           outfit:'hakama', outfitColor:'red',    accessory:'ribbon',   item:'ofuda'},
-  hunter: {hair:'pony',  hairColor:'brown',  eyeColor:'teal',   skin:'cream',
-           outfit:'cloak',  outfitColor:'green',  accessory:'feather',  item:'bow'},
-  smith:  {hair:'short', hairColor:'brown',  eyeColor:'brown',  skin:'tan',
-           outfit:'apron',  outfitColor:'brown',  accessory:'headband', item:'hammer'}
-};
-var CPU_PRESET = {hair:'bob', hairColor:'silver', eyeColor:'gray', skin:'cream',
-                  outfit:'shirt', outfitColor:'white', accessory:'none', item:null};
-var PART_KEYS = ['hair','hairColor','eyeColor','skin','outfit','outfitColor','accessory'];
-function partById(kind, id){
-  var list = CHAR_PARTS[kind];
-  for(var i=0;i<list.length;i++) if(list[i].id===id) return list[i];
-  return list[0];
-}
-// 外部（localStorage／他プレイヤー）から来た見た目データを検証して安全な形にする
-function sanitizeAppearance(ap){
-  if(!ap || typeof ap !== 'object') return null;
-  var out = {}, any = false;
-  PART_KEYS.forEach(function(k){
-    if(typeof ap[k] === 'string' && CHAR_PARTS[k].some(function(p){ return p.id===ap[k]; })){
-      out[k] = ap[k]; any = true;
-    }
-  });
-  return any ? out : null;
-}
-// 役職プリセットにカスタム見た目を上書きした最終パーツ組み合わせ
-function appearanceFor(roleId, custom){
-  var base = ROLE_PRESETS[roleId] || CPU_PRESET;
-  var out = {};
-  Object.keys(base).forEach(function(k){ out[k] = base[k]; });
-  var c = sanitizeAppearance(custom);
-  if(c) PART_KEYS.forEach(function(k){ if(c[k]) out[k] = c[k]; });
-  return out;
-}
-// マイキャラ（自分のサバイバーの見た目）。null のときは役職プリセットのまま。
-var myAppearance = null;
-try { myAppearance = sanitizeAppearance(JSON.parse(localStorage.getItem('sealingStone.appearance') || 'null')); }
-catch(e){ myAppearance = null; }
-function saveMyAppearance(){
-  try {
-    if(myAppearance) localStorage.setItem('sealingStone.appearance', JSON.stringify(myAppearance));
-    else localStorage.removeItem('sealingStone.appearance');
-  } catch(e){}
-}
+var CPU_DESIGN = {body:'#9aa3b8', shade:'#707a92', pattern:'none', patternColor:'#ffffff',
+                  face:'#e8e2d8', accessory:'none', accent:'#707a92', item:null, shoe:'#565e72'};
 // 2D描画用データ（ワールド構築時に記録する）
 var STATIC_BOXES = [], FLOORS = [], ROOM_SIGNS = [];
 var lobbyState = null, lobbyT = 0;
@@ -1657,7 +1524,6 @@ function updateLobby3D(room){
     if(m){
       var role = roleById(m.roleId || 'mage');
       survs.push({name:m.name, roleIdx:ROLES.indexOf(role),
-                  appearance: m.id===NET.clientId ? myAppearance : m.appearance,
                   isMe:m.id===NET.clientId, cpu:false});
     } else {
       survs.push({name:'CPU', roleIdx:i % ROLES.length, isMe:false, cpu:true});
@@ -2570,7 +2436,6 @@ function renderCharacterScreen(){
   favBtn.disabled = isFav;
   favBtn.textContent = isFav ? '★ お気に入り設定中' : '★ お気に入りにする';
   drawCharDetail(0);
-  renderCustomize();
 }
 document.getElementById('charFavBtn').addEventListener('click', function(){
   var def = charPreviewDef();
@@ -2585,72 +2450,6 @@ document.getElementById('charFavBtn').addEventListener('click', function(){
   renderCharacterScreen();
 });
 
-// ---------- マイキャラ・カスタマイズ（サバイバー専用パーツ制） ----------
-var PART_LABELS = {hair:'髪型', hairColor:'髪色', eyeColor:'瞳の色', skin:'肌の色',
-                   outfit:'服', outfitColor:'服の色', accessory:'小物'};
-function currentMyParts(){
-  // 未カスタムのときは選択中役職のプリセットを出発点にする
-  return appearanceFor(selectedRole.id, myAppearance);
-}
-function drawCustomizePreview(t){
-  var c = document.getElementById('customCanvas');
-  if(!c) return;
-  var ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, c.width, c.height);
-  drawBean(ctx, c.width/2, c.height*0.95, c.height*0.84, {x:0.25, z:1}, {
-    color: selectedRole.color, roleId: selectedRole.id, appearance: myAppearance,
-    moving:false, t:t || 0, phase:1.3
-  });
-}
-function renderCustomize(){
-  var wrap = document.getElementById('customRows');
-  if(!wrap) return;
-  wrap.innerHTML = '';
-  var cur = currentMyParts();
-  PART_KEYS.forEach(function(key){
-    var list = CHAR_PARTS[key];
-    var idx = 0;
-    list.forEach(function(p, i){ if(p.id===cur[key]) idx = i; });
-    var row = document.createElement('div');
-    row.className = 'customRow';
-    var label = document.createElement('span');
-    label.className = 'customLabel';
-    label.textContent = PART_LABELS[key];
-    var prev = document.createElement('button');
-    prev.className = 'customArrow'; prev.textContent = '◀';
-    var val = document.createElement('span');
-    val.className = 'customVal';
-    val.textContent = list[idx].name;
-    var next = document.createElement('button');
-    next.className = 'customArrow'; next.textContent = '▶';
-    function cycle(dir){
-      var base = currentMyParts();
-      var next2 = {};
-      PART_KEYS.forEach(function(k){ next2[k] = base[k]; });
-      next2[key] = list[(idx + dir + list.length) % list.length].id;
-      myAppearance = next2;
-      saveMyAppearance();
-      renderCustomize();
-      if(NET.inLobby){ netSendSelect(); }
-    }
-    prev.addEventListener('click', function(){ cycle(-1); });
-    next.addEventListener('click', function(){ cycle(1); });
-    row.appendChild(label); row.appendChild(prev);
-    row.appendChild(val); row.appendChild(next);
-    wrap.appendChild(row);
-  });
-  var note = document.getElementById('customNote');
-  if(note) note.textContent = myAppearance
-    ? 'マイキャラ設定中（対戦・待機画面・ホームの自分のキャラに反映。オンラインでも相手に伝わります）'
-    : 'まだ未設定です。パーツを変えるとマイキャラとして保存されます（今は' + selectedRole.name + 'のプリセット表示）';
-  drawCustomizePreview(0);
-}
-document.getElementById('customResetBtn').addEventListener('click', function(){
-  myAppearance = null;
-  saveMyAppearance();
-  renderCustomize();
-  if(NET.inLobby){ netSendSelect(); }
-});
 function renderAbilityScreen(){
   function build(listEl, defs, kind){
     listEl.innerHTML = '';
@@ -2820,7 +2619,6 @@ function setupMatch(config){
     var cpuRoles = ROLES.filter(function(r){ return r!==selectedRole; });
     for(var i2=cpuRoles.length-1;i2>0;i2--){ var j2=Math.floor(Math.random()*(i2+1)); var t2=cpuRoles[i2]; cpuRoles[i2]=cpuRoles[j2]; cpuRoles[j2]=t2; }
     player = makeSurvivor('あなた', selectedRole, true, spawns[0][0], spawns[0][1]);
-    player.appearance = myAppearance;
     survivors = [player];
     for(var k=0;k<3;k++){
       survivors.push(makeSurvivor(names[k], cpuRoles[k], false, spawns[k+1][0], spawns[k+1][1]));
@@ -2830,7 +2628,6 @@ function setupMatch(config){
     survivors = config.survivors.map(function(cfg, idx){
       var sv = makeSurvivor(cfg.name, roleById(cfg.roleId), cfg.clientId===NET.clientId,
         spawns[idx][0], spawns[idx][1], cfg.clientId);
-      sv.appearance = cfg.clientId===NET.clientId ? myAppearance : sanitizeAppearance(cfg.appearance);
       return sv;
     });
     player = null;
@@ -4086,7 +3883,7 @@ function netName(){
 }
 function netSendSelect(){
   netSend({type:'select', faction:NET.faction, roleId:selectedRole.id,
-           killerId:selectedKiller.id, name:netName(), appearance:myAppearance});
+           killerId:selectedKiller.id, name:netName()});
 }
 function setModeUI(online){
   document.getElementById('modeSoloBtn').classList.toggle('sel', !online);
@@ -4155,7 +3952,7 @@ function ensureSocket(pending){
   };
 }
 document.getElementById('netCreateBtn').addEventListener('click', function(){
-  ensureSocket({type:'create', name:netName(), roleId:selectedRole.id, killerId:selectedKiller.id, appearance:myAppearance});
+  ensureSocket({type:'create', name:netName(), roleId:selectedRole.id, killerId:selectedKiller.id});
   if(NET.ws && NET.ws.readyState===1 && NET.clientId){
     netSend(NET.pending); NET.pending = null;
   }
@@ -4163,7 +3960,7 @@ document.getElementById('netCreateBtn').addEventListener('click', function(){
 document.getElementById('netJoinBtn').addEventListener('click', function(){
   var code = document.getElementById('netCode').value.trim().toUpperCase();
   if(!code){ netStatus('部屋コードを入力してください'); return; }
-  ensureSocket({type:'join', code:code, name:netName(), roleId:selectedRole.id, killerId:selectedKiller.id, appearance:myAppearance});
+  ensureSocket({type:'join', code:code, name:netName(), roleId:selectedRole.id, killerId:selectedKiller.id});
   if(NET.ws && NET.ws.readyState===1 && NET.clientId){
     netSend(NET.pending); NET.pending = null;
   }
@@ -4974,42 +4771,36 @@ function drawDarkness(ctx, w, h, vp, toScreen){
   ctx.drawImage(darkCanvas, 0, 0);
 }
 
-// ---- 豆型キャラ（アモングアス風） ----
+// ---- キャラクター描画（フォールガイズ系のゼリー豆型・オリジナルデザイン） ----
+// 丸みのある豆型の体＋肌色の顔プレート＋シンプルな目＋小さな手足、ぷるぷる質感。
+// サバイバーは役職ごとの固定デザイン（色・模様・小物・道具）で区別し、
+// キラー3種は同じ系統の豆型シルエットで怖く描き分ける（固定デザイン）。
 // cx,cyBase: 足元の画面座標 / h: 身長px / face: 向きベクトル {x,z}（画面方向）
-// opts: {color, roleId, killerType, state, moving, walkPhase, alpha, ring, ringColor, t, atkPhase, stun}
-// ---- キャラクター描画（ちびキャラ風・オリジナルデザイン） ----
-// 頭・体・足のある小さな人間キャラ。役職は髪型・服・小物で区別し、
-// キラー3種は人間離れした姿で描き分ける。face は向き（x:左右, z:前後）。
-// キャラクター描画: 丸い体＋シンプルな顔のオリジナルデザイン。
-// cyBase は足元、h は体の高さの目安。face は向き（x: 左右, z: 手前+）。
+// opts: {color, roleId, killerType, state, moving, walkPhase, alpha, ring, ringColor,
+//        t, atkPhase, stun, vault, push, moveVx, phase}
 function drawBean(ctx, cx, cyBase, h, face, opts){
-  // ちびキャラ描画（大きな頭・大きな瞳・頬の赤み・茶色の輪郭線）。
-  // サバイバーはパーツ（髪型/髪色/瞳/肌/服/服の色/小物）の組み合わせで描き、
-  // 役職はプリセット、opts.appearance でマイキャラの見た目を上書きできる。
-  // キラー3種は固定デザイン。
   opts = opts || {};
   var t = opts.t || 0;
   var moving = !!opts.moving;
   var lying = (opts.state==='downed' || opts.state==='dead');
   var captured = (opts.state==='captured');
-  var vault = opts.vault || null;   // {k:0..1, dirX, dirZ, isWindow}
-  var push = opts.push || null;     // {k:0..1, dirX, dirZ}
+  var vault = opts.vault || null;
+  var push = opts.push || null;
   var vLift = vault ? Math.sin(Math.PI * clamp(vault.k,0,1)) : 0;
   var pLean = push ? Math.sin(Math.PI * clamp(push.k*1.12,0,1)) : 0;
   var phase = opts.walkPhase || 0;
   var bob = vault || push ? 0
-    : moving && !lying ? Math.abs(Math.sin(phase)) * h*0.045
-    : Math.sin(t*2.2 + (opts.phase||0)) * h*0.012;
-  var outline = 'rgba(107,70,54,.85)';   // 茶色の輪郭線
-  var lw = Math.max(1.4, h*0.026);
+    : moving && !lying ? Math.abs(Math.sin(phase)) * h*0.05
+    : Math.sin(t*2.4 + (opts.phase||0)) * h*0.014;
+  var outline = 'rgba(58,42,66,.55)';
+  var lw = Math.max(1.4, h*0.024);
   var fx = face.x, fz = face.z;
   var back = fz < -0.45;
   var roleId = opts.roleId || null;
   var killerType = opts.killerType || null;
   var swing = moving && !lying ? Math.sin(phase) : 0;
-  // 頭の幾何（大きな頭）
-  var HY = -h*0.64, HRX = h*0.295, HRY = h*0.265;
-  var faceX = fx*h*0.10;
+  var faceX = fx * h*0.085;
+  var plateSquash = 1 - Math.abs(fx)*0.28;   // 横を向くと顔プレートが細くなる
 
   ctx.save();
   ctx.globalAlpha = opts.alpha === undefined ? 1 : opts.alpha;
@@ -5026,22 +4817,23 @@ function drawBean(ctx, cx, cyBase, h, face, opts){
     ctx.stroke();
   }
   ctx.translate(cx, cyBase - bob - vLift*h*0.32);
-  if(lying) ctx.rotate(-1.22);
+  if(lying) ctx.rotate(-1.25);
   else {
     var lean = 0, fwd = 0;
-    if(vault){ lean += clamp(vault.dirX,-1,1) * 0.40 * vLift; fwd += vault.dirZ * vLift; }
-    if(push){ lean += clamp(push.dirX,-1,1) * 0.28 * pLean; fwd += push.dirZ * pLean; }
-    if(moving && !vault && !push) lean += clamp((opts.moveVx||0), -1, 1) * 0.05 + swing*0.025;
+    if(vault){ lean += clamp(vault.dirX,-1,1) * 0.38 * vLift; fwd += vault.dirZ * vLift; }
+    if(push){ lean += clamp(push.dirX,-1,1) * 0.30 * pLean; fwd += push.dirZ * pLean; }
+    if(moving && !vault && !push) lean += clamp((opts.moveVx||0), -1, 1) * 0.06 + swing*0.035;
     ctx.rotate(lean);
     ctx.translate(0, fwd*h*0.07);
-    var sq = moving && !vault && !push ? Math.sin(phase*2)*0.03
-      : Math.sin(t*2.2 + (opts.phase||0))*0.01;
-    ctx.scale(1 - sq*0.6, (1 + sq) * (1 - Math.abs(fwd)*0.08));
+    // ぷるぷる（スクワッシュ＆ストレッチ）
+    var sq = moving && !vault && !push ? Math.sin(phase*2)*0.045
+      : Math.sin(t*3.0 + (opts.phase||0))*0.016;
+    ctx.scale(1 - sq*0.7, (1 + sq) * (1 - Math.abs(fwd)*0.08));
   }
 
   function ell(x, y, rx, ry, fill, stroke){
     ctx.beginPath();
-    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI*2);
+    ctx.ellipse(x, y, Math.max(rx,0.1), Math.max(ry,0.1), 0, 0, Math.PI*2);
     if(fill){ ctx.fillStyle = fill; ctx.fill(); }
     if(stroke){ ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.stroke(); }
   }
@@ -5072,23 +4864,216 @@ function drawBean(ctx, cx, cyBase, h, face, opts){
     }
     ctx.closePath(); ctx.fill(); ctx.stroke();
   }
+  function heart(x, y, r, fill){
+    ctx.fillStyle = fill; ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y + r*0.85);
+    ctx.bezierCurveTo(x - r*1.25, y - r*0.05, x - r*0.72, y - r*1.05, x, y - r*0.38);
+    ctx.bezierCurveTo(x + r*0.72, y - r*1.05, x + r*1.25, y - r*0.05, x, y + r*0.85);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  // 豆型ボディの輪郭パス（頭が少し細く、お尻が丸い）
+  function beanPath(wavy){
+    var W = h*0.315, top = -h*0.99, bot = -h*0.045;
+    ctx.beginPath();
+    ctx.moveTo(0, top);
+    ctx.bezierCurveTo(W*0.82, top, W*1.02, -h*0.72, W*1.0, -h*0.44);
+    ctx.bezierCurveTo(W*0.98, -h*0.20, W*0.72, bot, 0, bot);
+    if(wavy){
+      // 幽霊の裾（波打つ）
+      ctx.bezierCurveTo(-W*0.35, bot - h*0.07, -W*0.55, bot + h*0.03, -W*0.78, bot - h*0.05);
+      ctx.bezierCurveTo(-W*0.95, bot - h*0.10, -W*1.0, -h*0.30, -W*1.0, -h*0.44);
+    } else {
+      ctx.bezierCurveTo(-W*0.72, bot, -W*0.98, -h*0.20, -W*1.0, -h*0.44);
+    }
+    ctx.bezierCurveTo(-W*1.02, -h*0.72, -W*0.82, top, 0, top);
+    ctx.closePath();
+  }
+  // 体を塗って、模様・陰影・ハイライトをクリップして重ねる
+  function drawBody(design, wavy){
+    beanPath(wavy);
+    ctx.fillStyle = design.body; ctx.fill();
+    ctx.save();
+    beanPath(wavy); ctx.clip();
+    // 下部の陰影と上部の明るさ
+    var g = ctx.createLinearGradient(0, -h, 0, 0);
+    g.addColorStop(0, 'rgba(255,255,255,.20)');
+    g.addColorStop(0.45, 'rgba(255,255,255,0)');
+    g.addColorStop(1, 'rgba(30,20,60,.22)');
+    ctx.fillStyle = g; ctx.fillRect(-h*0.4, -h*1.05, h*0.8, h*1.1);
+    if(design.shade){
+      ctx.fillStyle = design.shade;
+      ctx.globalAlpha *= 0.55;
+      ctx.beginPath();
+      ctx.ellipse(0, -h*0.02, h*0.34, h*0.20, 0, 0, Math.PI*2); ctx.fill();
+      ctx.globalAlpha = opts.alpha === undefined ? 1 : opts.alpha;
+    }
+    drawPattern(design);
+    // ぷるぷるハイライト
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    ctx.beginPath();
+    ctx.ellipse(-h*0.16, -h*0.82, h*0.075, h*0.13, 0.35, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    ctx.beginPath();
+    ctx.ellipse(h*0.20, -h*0.30, h*0.045, h*0.08, -0.3, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+    beanPath(wavy);
+    ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.stroke();
+  }
+  function drawPattern(design){
+    var col = design.patternColor || 'rgba(255,255,255,.85)';
+    ctx.fillStyle = col;
+    switch(design.pattern){
+      case 'stripe':
+        ctx.fillRect(-h*0.4, -h*0.34, h*0.8, h*0.075);
+        ctx.fillRect(-h*0.4, -h*0.20, h*0.8, h*0.075);
+        break;
+      case 'dots':
+        [[-0.18,-0.30],[0.05,-0.22],[0.20,-0.38],[-0.05,-0.42],[0.16,-0.14],[-0.22,-0.13]]
+          .forEach(function(p){ ell(p[0]*h, p[1]*h, h*0.045, h*0.045, col); });
+        break;
+      case 'star':
+        star(0, -h*0.30, h*0.11, col);
+        star(-h*0.20, -h*0.16, h*0.055, col);
+        star(h*0.20, -h*0.16, h*0.055, col);
+        break;
+      case 'heart':
+        heart(0, -h*0.30, h*0.10, col);
+        break;
+      case 'cross':
+        ctx.fillRect(-h*0.045, -h*0.42, h*0.09, h*0.26);
+        ctx.fillRect(-h*0.13, -h*0.335, h*0.26, h*0.09);
+        break;
+      case 'belt':
+        ctx.fillRect(-h*0.4, -h*0.30, h*0.8, h*0.11);
+        ctx.fillStyle = '#ffd98a';
+        rr(-h*0.07, -h*0.285, h*0.14, h*0.08, h*0.02, '#ffd98a', true);
+        break;
+      case 'zigzag':
+        ctx.beginPath();
+        for(var i=0;i<=6;i++){
+          var zx = -h*0.36 + i*h*0.12, zy = -h*0.26 + (i%2 ? -h*0.055 : h*0.055);
+          if(i===0) ctx.moveTo(zx, zy); else ctx.lineTo(zx, zy);
+        }
+        ctx.lineWidth = h*0.055; ctx.strokeStyle = col; ctx.lineJoin = 'round'; ctx.stroke();
+        break;
+      case 'hakama':
+        ctx.fillRect(-h*0.4, -h*0.40, h*0.8, h*0.40);
+        ctx.fillStyle = 'rgba(255,255,255,.85)';
+        ctx.fillRect(-h*0.4, -h*0.40, h*0.8, h*0.045);
+        break;
+    }
+  }
+  // 顔プレート（肌色の楕円＋シンプルな目）
+  function drawFace(design, kind){
+    if(back) return;
+    var px = faceX, py = -h*0.74;
+    var prx = h*0.195*plateSquash, pry = h*0.175;
+    ell(px, py + h*0.012, prx, pry, 'rgba(120,80,60,.18)');
+    ell(px, py, prx, pry, design.face || '#ffe3c8', true);
+    var eyeDx = h*0.075*plateSquash, eyeY = py - h*0.015;
+    var dead = (opts.state==='dead' || opts.state==='downed');
+    if(kind === 'hidden'){
+      // 影姿: 光る目だけ
+      [-1,1].forEach(function(sgn){
+        ctx.fillStyle = '#ffdf6b';
+        ctx.shadowColor = '#ffb13c'; ctx.shadowBlur = h*0.06;
+        ell(px + sgn*eyeDx, eyeY, h*0.028, h*0.042, '#ffdf6b');
+        ctx.shadowBlur = 0;
+      });
+      return;
+    }
+    if(kind === 'wraith'){
+      // 白い仮面: 黒い目と口
+      [-1,1].forEach(function(sgn){
+        ell(px + sgn*eyeDx, eyeY, h*0.032, h*0.055, '#1c1626');
+      });
+      ell(px, py + h*0.085, h*0.030, h*0.045, '#1c1626');
+      ctx.strokeStyle = 'rgba(90,60,120,.7)'; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.moveTo(px + eyeDx*1.4, py - h*0.10);
+      ctx.lineTo(px + eyeDx*0.8, py + h*0.02); ctx.stroke();
+      return;
+    }
+    if(design.mask){
+      // 盗賊の覆面（目元バンド）
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(px, py, prx, pry, 0, 0, Math.PI*2); ctx.clip();
+      ctx.fillStyle = '#2e2a44';
+      ctx.fillRect(px - prx, eyeY - h*0.055, prx*2, h*0.11);
+      ctx.restore();
+    }
+    [-1,1].forEach(function(sgn){
+      var ex = px + sgn*eyeDx;
+      if(dead){
+        ctx.strokeStyle = '#3a2a3a'; ctx.lineWidth = Math.max(1.6, h*0.028); ctx.lineCap = 'round';
+        var r = h*0.032;
+        ctx.beginPath();
+        ctx.moveTo(ex-r, eyeY-r); ctx.lineTo(ex+r, eyeY+r);
+        ctx.moveTo(ex+r, eyeY-r); ctx.lineTo(ex-r, eyeY+r);
+        ctx.stroke();
+      } else if(kind === 'beast'){
+        // 吊り目＋赤い瞳
+        ell(ex, eyeY, h*0.034, h*0.05, '#fff6ee');
+        ell(ex + fx*h*0.012, eyeY + h*0.008, h*0.020, h*0.034, '#d92c2c');
+        ctx.strokeStyle = '#241a30'; ctx.lineWidth = Math.max(1.8, h*0.034); ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(ex - sgn*h*0.045, eyeY - h*0.075);
+        ctx.lineTo(ex + sgn*h*0.045, eyeY - h*0.035);
+        ctx.stroke();
+      } else {
+        ell(ex, eyeY, h*0.030, h*0.048, '#33243a');
+        ell(ex - h*0.010, eyeY - h*0.018, h*0.011, h*0.016, '#ffffff');
+      }
+    });
+    // 口
+    ctx.strokeStyle = '#8a5a4a'; ctx.lineWidth = Math.max(1.4, h*0.024); ctx.lineCap = 'round';
+    if(kind === 'beast'){
+      // 牙のある口
+      ctx.fillStyle = '#4a1626';
+      ctx.beginPath();
+      ctx.ellipse(px, py + h*0.085, h*0.085*plateSquash, h*0.045, 0, 0, Math.PI);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      [-0.05, 0.05].forEach(function(off){
+        poly([[px+off*h-h*0.018, py+h*0.085],[px+off*h+h*0.018, py+h*0.085],
+              [px+off*h, py+h*0.145]], '#ffffff');
+      });
+    } else if(dead){
+      ctx.beginPath();
+      ctx.arc(px, py + h*0.105, h*0.035, Math.PI*1.15, Math.PI*1.85); ctx.stroke();
+    } else if(captured || opts.state==='injured'){
+      ell(px, py + h*0.085, h*0.032, h*0.040, '#a85a5a', true);
+    } else {
+      ctx.beginPath();
+      ctx.arc(px, py + h*0.055, h*0.045*plateSquash, Math.PI*0.15, Math.PI*0.85); ctx.stroke();
+    }
+    // 頬の赤み
+    if(kind !== 'beast'){
+      ctx.fillStyle = 'rgba(255,140,160,.45)';
+      [-1,1].forEach(function(sgn){
+        ctx.beginPath();
+        ctx.ellipse(px + sgn*h*0.125*plateSquash, py + h*0.045, h*0.038, h*0.024, 0, 0, Math.PI*2);
+        ctx.fill();
+      });
+    }
+  }
   // 腕の手の位置（状態で変わる）
   function handPos(sgn){
-    if(captured) return [sgn*h*0.16, HY - HRY - h*0.20];
-    if(lying) return [sgn*h*0.38, -h*0.30];
-    if(vault) return [sgn*h*0.32 + clamp(vault.dirX,-1,1)*h*0.13*vLift,
-                       -h*0.12 + vLift*h*0.32];
-    if(push) return [sgn*h*0.17 + clamp(push.dirX,-1,1)*h*0.36*pLean,
-                      -h*0.30 + push.dirZ*h*0.15*pLean];
-    return [sgn*h*0.27, -h*0.20 - sgn*swing*h*0.06];
+    if(captured) return [sgn*h*0.17, -h*1.12];
+    if(lying) return [sgn*h*0.40, -h*0.34];
+    if(vault) return [sgn*h*0.30 + clamp(vault.dirX,-1,1)*h*0.14*vLift,
+                       -h*0.14 + vLift*h*0.30];
+    if(push) return [sgn*h*0.16 + clamp(push.dirX,-1,1)*h*0.38*pLean,
+                      -h*0.34 + push.dirZ*h*0.16*pLean];
+    return [sgn*h*0.345, -h*0.34 - sgn*swing*h*0.07];
   }
-  function drawArms(sleeveCol, skinCol, clawCol){
+  function drawArms(bodyCol, handCol, clawCol){
     [-1,1].forEach(function(sgn){
       var hp = handPos(sgn);
-      limb(sgn*h*0.155, -h*0.375, hp[0], hp[1], h*0.105, sleeveCol);
-      ell(hp[0], hp[1], h*0.062, h*0.058, skinCol, true);
+      limb(sgn*h*0.27, -h*0.52, hp[0], hp[1], h*0.115, bodyCol);
+      ell(hp[0], hp[1], h*0.062, h*0.058, handCol, true);
       if(clawCol){
-        ctx.strokeStyle = clawCol; ctx.lineWidth = Math.max(1.4,h*0.026); ctx.lineCap='round';
+        ctx.strokeStyle = clawCol; ctx.lineWidth = Math.max(1.4,h*0.026); ctx.lineCap = 'round';
         for(var ci=0;ci<3;ci++){
           ctx.beginPath();
           ctx.moveTo(hp[0] + sgn*h*0.04, hp[1] - h*0.03 + ci*h*0.035);
@@ -5098,595 +5083,318 @@ function drawBean(ctx, cx, cyBase, h, face, opts){
       }
     });
   }
-  function drawLegs(skinCol, shoeCol, sockCol){
+  function drawFeet(shoeCol){
     [-1,1].forEach(function(sgn){
       var lift = 0, stepX = 0;
       if(captured){
-        lift = h*0.09 + Math.sin(t*3 + sgn)*h*0.015;
+        lift = h*0.10 + Math.sin(t*3 + sgn)*h*0.02;
         stepX = sgn*h*0.02;
       } else if(vault){
-        lift = (sgn > 0 ? vLift*h*0.24 : vLift*h*0.06);
-        stepX = clamp(vault.dirX,-1,1)*h*0.05*vLift + sgn*h*0.04*vLift;
+        lift = (sgn > 0 ? vLift*h*0.26 : vLift*h*0.07);
+        stepX = clamp(vault.dirX,-1,1)*h*0.05*vLift + sgn*h*0.05*vLift;
       } else if(push){
-        stepX = sgn*h*0.05*pLean;
+        stepX = sgn*h*0.06*pLean;
       } else if(moving && !lying){
-        lift = Math.max(0, sgn*swing) * h*0.065;
-        stepX = sgn*swing*h*0.03;
+        lift = Math.max(0, sgn*swing) * h*0.07;
+        stepX = sgn*swing*h*0.035;
       }
-      var hipX = sgn*h*0.095, footX = sgn*h*0.115 + stepX, footY = -h*0.035 - lift;
-      limb(hipX, -h*0.16, footX, footY, h*0.085, skinCol);
-      if(sockCol) limb(footX, footY - h*0.055, footX, footY, h*0.088, sockCol);
-      ell(footX + fx*h*0.02, footY, h*0.095, h*0.05, shoeCol, true);
+      ell(sgn*h*0.14 + stepX + fx*h*0.02, -h*0.035 - lift, h*0.105, h*0.052, shoeCol, true);
     });
   }
-  // 大きな瞳・頬の赤み・小さな口（参考画風）
-  function drawFace(eye, o){
-    o = o || {};
-    if(back) return;
-    var eyeY = HY + h*0.015;
-    var eyeDX = h*0.118 * (1 - Math.abs(fx)*0.32);
-    if(lying){
-      ctx.strokeStyle = '#6b4636'; ctx.lineWidth = Math.max(1.6,h*0.03); ctx.lineCap='round';
-      [-1,1].forEach(function(sgn){
-        var ex = faceX + sgn*eyeDX;
-        ctx.beginPath();
-        ctx.moveTo(ex-h*0.04,eyeY-h*0.04); ctx.lineTo(ex+h*0.04,eyeY+h*0.04);
-        ctx.moveTo(ex+h*0.04,eyeY-h*0.04); ctx.lineTo(ex-h*0.04,eyeY+h*0.04);
-        ctx.stroke();
-      });
-    } else if(o.glowEyes){
-      ctx.shadowColor = o.glowEyes; ctx.shadowBlur = h*0.09;
-      [-1,1].forEach(function(sgn){
-        ell(faceX + sgn*eyeDX, eyeY, h*0.042, h*0.03, o.glowEyes, false);
-      });
-      ctx.shadowBlur = 0;
-    } else {
-      // 眉
-      ctx.strokeStyle = o.browCol || 'rgba(107,70,54,.75)';
-      ctx.lineWidth = Math.max(1.4,h*0.024); ctx.lineCap='round';
-      [-1,1].forEach(function(sgn){
-        var ex = faceX + sgn*eyeDX;
-        var tilt = o.angry ? sgn*h*0.03 : 0;
-        ctx.beginPath();
-        ctx.arc(ex, eyeY - h*0.085 + tilt, h*0.055, Math.PI*1.15, Math.PI*1.85);
-        ctx.stroke();
-      });
-      [-1,1].forEach(function(sgn){
-        var ex = faceX + sgn*eyeDX;
-        // 白目とうるうるの瞳
-        ell(ex, eyeY, h*0.056, h*0.084, '#ffffff', false);
-        ell(ex, eyeY + h*0.008, h*0.05, h*0.078, eye.main, false);
-        ctx.save();
-        ctx.beginPath(); ctx.ellipse(ex, eyeY + h*0.008, h*0.05, h*0.078, 0, 0, Math.PI*2); ctx.clip();
-        ell(ex, eyeY - h*0.045, h*0.052, h*0.05, eye.deep, false);       // 上部の濃い色
-        ell(ex, eyeY + h*0.062, h*0.04, h*0.032, eye.hi, false);          // 下部の光
-        ell(ex, eyeY + h*0.005, h*0.024, h*0.042, '#33222e', false);      // 瞳孔
-        ctx.restore();
-        ell(ex - h*0.018, eyeY - h*0.032, h*0.02, h*0.028, '#ffffff', false);
-        ell(ex + h*0.02, eyeY + h*0.038, h*0.011, h*0.015, 'rgba(255,255,255,.9)', false);
-        // 上まつげ（太い茶色のライン＋目尻）
-        ctx.strokeStyle = '#5e3d2e'; ctx.lineWidth = Math.max(2,h*0.04); ctx.lineCap='round';
-        ctx.beginPath();
-        ctx.arc(ex, eyeY + h*0.012, h*0.06, Math.PI*1.08, Math.PI*1.92);
-        ctx.stroke();
-        ctx.lineWidth = Math.max(1.5,h*0.028);
-        ctx.beginPath();
-        ctx.moveTo(ex + sgn*h*0.055, eyeY - h*0.045);
-        ctx.lineTo(ex + sgn*h*0.085, eyeY - h*0.075);
-        ctx.stroke();
-      });
-    }
-    // 頬の赤み（斜線チーク）
-    if(o.cheek !== false && !lying){
-      [-1,1].forEach(function(sgn){
-        var cx2 = faceX + sgn*h*0.185, cy2 = HY + h*0.115;
-        ell(cx2, cy2, h*0.062, h*0.042, 'rgba(248,150,150,.55)', false);
-        ctx.strokeStyle = 'rgba(232,110,120,.8)';
-        ctx.lineWidth = Math.max(1.2,h*0.02); ctx.lineCap='round';
-        for(var ci=0;ci<3;ci++){
-          ctx.beginPath();
-          ctx.moveTo(cx2 - h*0.03 + ci*h*0.03, cy2 - h*0.026);
-          ctx.lineTo(cx2 - h*0.042 + ci*h*0.03, cy2 + h*0.026);
-          ctx.stroke();
+  function drawAccessory(id, accent){
+    var topY = -h*0.99, ax = faceX*0.55;
+    switch(id){
+      case 'ribbon':
+        [-1,1].forEach(function(sgn){
+          ctx.save(); ctx.translate(ax + h*0.17, topY + h*0.03); ctx.rotate(sgn*0.55);
+          ell(sgn*h*0.085, 0, h*0.095, h*0.055, accent || '#e84a5a', true);
+          ctx.restore();
+        });
+        ell(ax + h*0.17, topY + h*0.03, h*0.045, h*0.045, '#fff6ee', true);
+        break;
+      case 'flower':
+        for(var i=0;i<5;i++){
+          var a = i*Math.PI*2/5 - Math.PI/2;
+          ell(ax + h*0.18 + Math.cos(a)*h*0.05, topY + h*0.02 + Math.sin(a)*h*0.05,
+              h*0.045, h*0.045, accent || '#ffb7d5', true);
         }
-      });
-    }
-    // 口
-    var mouthY = HY + h*0.145;
-    if(o.mouth==='fang'){
-      ell(faceX, mouthY, h*0.07, h*0.045, '#5e2e26', false);
-      [-1,1].forEach(function(sgn){
-        poly([[faceX+sgn*h*0.045,mouthY-h*0.028],[faceX+sgn*h*0.08,mouthY-h*0.028],
-              [faceX+sgn*h*0.058,mouthY+h*0.04]], '#fff6e0', false);
-      });
-    } else if(o.mouth==='none'){
-      // 描かない
-    } else if(captured || opts.state==='injured'){
-      ell(faceX, mouthY + h*0.01, h*0.032, h*0.042, '#a85a4e', false);
-      ell(faceX, mouthY + h*0.028, h*0.02, h*0.02, '#f2a094', false);
-    } else {
-      ell(faceX, mouthY, h*0.03, h*0.04, '#a85a4e', false);
-      ell(faceX, mouthY + h*0.018, h*0.018, h*0.018, '#f6b8ac', false);
-    }
-  }
-  function drawHeadBase(skin){
-    // 耳
-    if(!back){
-      ell(-HRX*0.98 + faceX*0.4, HY + h*0.03, h*0.05, h*0.065, skin.main, true);
-      ell( HRX*0.98 + faceX*0.4, HY + h*0.03, h*0.05, h*0.065, skin.main, true);
-    }
-    ell(faceX*0.35, HY, HRX, HRY, skin.main, true);
-    // 顎下の淡い影
-    ctx.save();
-    ctx.beginPath(); ctx.ellipse(faceX*0.35, HY, HRX, HRY, 0, 0, Math.PI*2); ctx.clip();
-    ell(faceX*0.35, HY + HRY*0.92, HRX*0.8, HRY*0.4, skin.shade, false);
-    ctx.restore();
-  }
-  // 髪（後ろ）: ロング／ツイン／ポニー／ボブの後ろ髪
-  function drawHairBack(style, col){
-    var sway = moving && !lying ? Math.sin(phase)*h*0.015 : Math.sin(t*2.2+(opts.phase||0))*h*0.008;
-    if(style==='long' || style==='bob'){
-      var len = style==='long' ? h*0.52 : h*0.34;
-      var w2 = HRX*1.12;
-      ctx.beginPath();
-      ctx.moveTo(-w2, HY + h*0.02);
-      ctx.quadraticCurveTo(-w2*1.02, HY - HRY*1.12, 0, HY - HRY*1.14);
-      ctx.quadraticCurveTo(w2*1.02, HY - HRY*1.12, w2, HY + h*0.02);
-      ctx.lineTo(w2*0.94 + sway, HY + len);
-      // 毛先のギザギザ
-      var teeth = 5;
-      for(var i=0;i<teeth;i++){
-        var x0 = w2*0.94 - (i+0.5)*(w2*1.88/teeth) + sway;
-        ctx.lineTo(x0, HY + len - h*0.07);
-        ctx.lineTo(x0 - w2*0.94/teeth, HY + len);
-      }
-      ctx.lineTo(-w2*0.94 + sway, HY + len);
-      ctx.closePath();
-      ctx.fillStyle = col.main; ctx.fill();
-      ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.lineJoin='round'; ctx.stroke();
-      // ハイライトの帯
-      ctx.strokeStyle = col.hi; ctx.lineWidth = h*0.045; ctx.lineCap='round';
-      ctx.globalAlpha *= 0.55;
-      ctx.beginPath();
-      ctx.arc(0, HY - HRY*0.25, HRX*0.92, Math.PI*1.18, Math.PI*1.55);
-      ctx.stroke();
-      ctx.globalAlpha = opts.alpha === undefined ? 1 : opts.alpha;
-    } else if(style==='twin'){
-      [-1,1].forEach(function(sgn){
+        ell(ax + h*0.18, topY + h*0.02, h*0.035, h*0.035, '#ffe98a', true);
+        break;
+      case 'cap':
         ctx.beginPath();
-        ctx.moveTo(sgn*HRX*0.82, HY - HRY*0.55);
-        ctx.quadraticCurveTo(sgn*HRX*1.45, HY - h*0.05, sgn*HRX*1.28 + sway, HY + h*0.42);
-        ctx.quadraticCurveTo(sgn*HRX*1.05, HY + h*0.30, sgn*HRX*0.92, HY + h*0.05);
-        ctx.quadraticCurveTo(sgn*HRX*0.80, HY - HRY*0.2, sgn*HRX*0.82, HY - HRY*0.55);
+        ctx.ellipse(ax, topY + h*0.055, h*0.21, h*0.13, 0, Math.PI, Math.PI*2);
         ctx.closePath();
-        ctx.fillStyle = col.main; ctx.fill();
-        ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.lineJoin='round'; ctx.stroke();
-        ell(sgn*HRX*0.88, HY - HRY*0.52, h*0.045, h*0.045, '#f28bb4', true);
-      });
-    } else if(style==='pony'){
-      var sgn2 = fx >= 0 ? -1 : 1;
-      ctx.beginPath();
-      ctx.moveTo(sgn2*HRX*0.55, HY - HRY*0.85);
-      ctx.quadraticCurveTo(sgn2*HRX*1.5, HY - HRY*0.5, sgn2*HRX*1.32 + sway, HY + h*0.40);
-      ctx.quadraticCurveTo(sgn2*HRX*1.0, HY + h*0.28, sgn2*HRX*0.85, HY - HRY*0.1);
-      ctx.quadraticCurveTo(sgn2*HRX*0.7, HY - HRY*0.6, sgn2*HRX*0.55, HY - HRY*0.85);
-      ctx.closePath();
-      ctx.fillStyle = col.main; ctx.fill();
-      ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.lineJoin='round'; ctx.stroke();
-      ell(sgn2*HRX*0.62, HY - HRY*0.8, h*0.05, h*0.05, '#e84a5a', true);
-    }
-  }
-  // 髪（前）: 前髪と横髪。背を向けたら後頭部を髪で覆う
-  function drawHairFront(style, col){
-    var hx = faceX*0.35;
-    if(back){
-      if(style==='short' || style==='spiky'){
-        ctx.beginPath();
-        ctx.ellipse(hx, HY - HRY*0.10, HRX*1.02, HRY*0.95, 0, Math.PI, 0);
-        ctx.quadraticCurveTo(hx + HRX*0.85, HY + HRY*0.55, hx, HY + HRY*0.62);
-        ctx.quadraticCurveTo(hx - HRX*0.85, HY + HRY*0.55, hx - HRX*1.02, HY - HRY*0.10);
-        ctx.closePath();
-        ctx.fillStyle = col.main; ctx.fill();
+        ctx.fillStyle = accent || '#2e8f5b'; ctx.fill();
         ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.stroke();
-      } else {
-        ell(hx, HY - HRY*0.05, HRX*1.03, HRY*1.0, col.main, true);
-        ctx.strokeStyle = col.hi; ctx.lineWidth = h*0.04; ctx.lineCap='round';
-        ctx.globalAlpha *= 0.5;
-        ctx.beginPath(); ctx.arc(hx, HY - HRY*0.3, HRX*0.8, Math.PI*1.15, Math.PI*1.6); ctx.stroke();
-        ctx.globalAlpha = opts.alpha === undefined ? 1 : opts.alpha;
-      }
-      if(style==='spiky') drawSpikes(col);
-      return;
-    }
-    // 横髪（顔の両脇）
-    if(style==='long' || style==='twin' || style==='pony' || style==='bob'){
-      var sideLen = style==='bob' ? h*0.16 : h*0.30;
-      [-1,1].forEach(function(sgn){
-        var sx = hx + sgn*HRX*0.88;
-        ctx.beginPath();
-        ctx.moveTo(sx - sgn*h*0.055, HY - HRY*0.75);
-        ctx.quadraticCurveTo(sx + sgn*h*0.06, HY, sx + sgn*h*0.01, HY + sideLen);
-        ctx.quadraticCurveTo(sx - sgn*h*0.045, HY + sideLen*0.55, sx - sgn*h*0.06, HY - HRY*0.2);
-        ctx.closePath();
-        ctx.fillStyle = col.main; ctx.fill();
-        ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.lineJoin='round'; ctx.stroke();
-      });
-    }
-    // 前髪（スカラップ状の毛先）
-    ctx.beginPath();
-    ctx.moveTo(hx - HRX*1.0, HY - HRY*0.15);
-    ctx.quadraticCurveTo(hx - HRX*1.05, HY - HRY*1.15, hx, HY - HRY*1.16);
-    ctx.quadraticCurveTo(hx + HRX*1.05, HY - HRY*1.15, hx + HRX*1.0, HY - HRY*0.15);
-    var scallops = 4;
-    for(var i=0;i<scallops;i++){
-      var x1 = hx + HRX*1.0 - (i+1)*(HRX*2.0/scallops);
-      var xm = hx + HRX*1.0 - (i+0.5)*(HRX*2.0/scallops);
-      ctx.quadraticCurveTo(xm, HY - HRY*0.62, x1, HY - HRY*0.30);
-    }
-    ctx.closePath();
-    ctx.fillStyle = col.main; ctx.fill();
-    ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.lineJoin='round'; ctx.stroke();
-    // ハイライトと天使の輪
-    ctx.strokeStyle = col.hi; ctx.lineWidth = h*0.04; ctx.lineCap='round';
-    ctx.globalAlpha *= 0.6;
-    ctx.beginPath(); ctx.arc(hx, HY - HRY*0.42, HRX*0.82, Math.PI*1.16, Math.PI*1.52); ctx.stroke();
-    ctx.globalAlpha = opts.alpha === undefined ? 1 : opts.alpha;
-    // アホ毛
-    ctx.strokeStyle = col.shade; ctx.lineWidth = Math.max(1.5,h*0.03);
-    ctx.beginPath();
-    ctx.arc(hx + h*0.03, HY - HRY*1.22, h*0.055, Math.PI*0.1, Math.PI*1.25);
-    ctx.stroke();
-    if(style==='spiky') drawSpikes(col);
-  }
-  function drawSpikes(col){
-    for(var i=-2;i<=2;i++){
-      var bx = i*h*0.11, by = HY - HRY*0.92 + Math.abs(i)*h*0.035;
-      poly([[bx-h*0.075,by],[bx+h*0.02,by-h*0.17],[bx+h*0.085,by]], col.main, true);
-    }
-  }
-  // 頭の小物
-  function drawAccessory(id, outfitCol){
-    var topY = HY - HRY;
-    if(id==='ribbon'){
-      [-1,1].forEach(function(sgn){
-        ctx.save();
-        ctx.translate(h*0.17, topY + h*0.02);
-        ctx.rotate(sgn*0.5);
-        ell(sgn*h*0.085, 0, h*0.105, h*0.06, '#e84a5a', true);
-        ctx.restore();
-      });
-      ell(h*0.17, topY + h*0.02, h*0.045, h*0.045, '#c23a4a', true);
-    } else if(id==='flower'){
-      for(var i=0;i<5;i++){
-        var a = i*Math.PI*2/5;
-        ell(h*0.20 + Math.cos(a)*h*0.05, topY + h*0.06 + Math.sin(a)*h*0.05,
-            h*0.045, h*0.045, '#f9c4d8', true);
-      }
-      ell(h*0.20, topY + h*0.06, h*0.035, h*0.035, '#ffd98a', true);
-    } else if(id==='cap'){
-      ctx.beginPath();
-      ctx.ellipse(faceX*0.35, topY + h*0.075, HRX*0.92, HRY*0.62, 0, Math.PI, 0);
-      ctx.closePath();
-      ctx.fillStyle = outfitCol.shade; ctx.fill();
-      ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.stroke();
-      var brimDir = fx >= 0 ? 1 : -1;
-      if(!back || Math.abs(fx) > 0.25)
-        ell(faceX*0.35 + brimDir*HRX*0.95, topY + h*0.075, h*0.13, h*0.04, outfitCol.shade, true);
-      ell(faceX*0.35, topY - h*0.06, h*0.04, h*0.032, outfitCol.accent, true);
-    } else if(id==='hat'){
-      ell(faceX*0.35, topY + h*0.05, h*0.34, h*0.07, outfitCol.shade, true);
-      poly([[faceX*0.35-h*0.21, topY+h*0.04],[faceX*0.35+h*0.21, topY+h*0.04],
-            [faceX*0.35+h*0.15, topY-h*0.28],[faceX*0.35-h*0.01, topY-h*0.20]], outfitCol.shade, true);
-      ell(faceX*0.35+h*0.16, topY-h*0.29, h*0.045, h*0.045, '#ffd98a', true);
-      star(faceX*0.35, topY - h*0.08, h*0.045, '#ffd98a');
-    } else if(id==='nurse'){
-      rr(faceX*0.35 - h*0.15, topY - h*0.075, h*0.30, h*0.14, h*0.05, '#ffffff', true);
-      ctx.fillStyle = '#e84a5a';
-      ctx.fillRect(faceX*0.35 - h*0.085, topY - h*0.028, h*0.17, h*0.04);
-      ctx.fillRect(faceX*0.35 - h*0.02, topY - h*0.062, h*0.04, h*0.11);
-    } else if(id==='star'){
-      star(h*0.20, topY + h*0.05, h*0.075, '#ffd166');
-    } else if(id==='headband'){
-      ctx.save();
-      ctx.beginPath(); ctx.ellipse(faceX*0.35, HY, HRX, HRY, 0, 0, Math.PI*2); ctx.clip();
-      ctx.fillStyle = '#c23a4a';
-      ctx.fillRect(faceX*0.35 - HRX, HY - HRY*0.78, HRX*2, h*0.085);
-      ctx.restore();
-      ell(HRX*0.92, HY - HRY*0.68, h*0.055, h*0.055, '#a82838', true);
-      limb(HRX*0.95, HY - HRY*0.62, HRX*1.08, HY - HRY*0.25, h*0.04, '#c23a4a');
-    } else if(id==='feather'){
-      ctx.save();
-      ctx.translate(h*0.23, topY + h*0.05); ctx.rotate(0.55);
-      ell(0, -h*0.09, h*0.045, h*0.12, '#f2ead8', true);
-      ctx.restore();
-    } else if(id==='cat'){
-      [-1,1].forEach(function(sgn){
-        poly([[sgn*h*0.10, topY+h*0.03],[sgn*h*0.24, topY-h*0.16],[sgn*h*0.30, topY+h*0.05]],
-             '#5a4a5e', true);
-        poly([[sgn*h*0.16, topY+h*0.01],[sgn*h*0.23, topY-h*0.09],[sgn*h*0.26, topY+h*0.03]],
-             '#f9c4d8', false);
-      });
-    }
-  }
-  // 服（胴体）
-  function drawOutfit(ap, oc){
-    var style = ap.outfit;
-    if(style==='cloak'){
-      // マント（体の後ろ）
-      poly([[-h*0.20,-h*0.40],[h*0.20,-h*0.40],[h*0.30,-h*0.05],[0,-h*0.12],[-h*0.30,-h*0.05]],
-           oc.shade, true);
-    }
-    if(style==='hoodie'){
-      ell(0, -h*0.42, h*0.19, h*0.10, oc.shade, true);   // フード
-    }
-    var flare = (style==='dress' || style==='robe' || style==='hakama');
-    var hemY = flare ? -h*0.075 : -h*0.15;
-    var hemW = flare ? h*0.265 : h*0.20;
-    var topCol = style==='hakama' ? '#fdf6ee' : oc.main;
-    // 胴体
-    ctx.beginPath();
-    ctx.moveTo(-h*0.165, -h*0.415);
-    ctx.quadraticCurveTo(0, -h*0.455, h*0.165, -h*0.415);
-    ctx.lineTo(hemW, hemY);
-    ctx.quadraticCurveTo(0, hemY + h*0.035, -hemW, hemY);
-    ctx.closePath();
-    ctx.fillStyle = topCol; ctx.fill();
-    ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.lineJoin='round'; ctx.stroke();
-    if(style==='hakama'){
-      // 袴スカート
-      ctx.beginPath();
-      ctx.moveTo(-h*0.17, -h*0.27);
-      ctx.lineTo(h*0.17, -h*0.27);
-      ctx.lineTo(hemW, hemY);
-      ctx.quadraticCurveTo(0, hemY + h*0.035, -hemW, hemY);
-      ctx.closePath();
-      ctx.fillStyle = oc.main; ctx.fill();
-      ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.stroke();
-      ctx.strokeStyle = oc.shade; ctx.lineWidth = Math.max(1.2,h*0.02);
-      [-0.6,0,0.6].forEach(function(f){
-        ctx.beginPath();
-        ctx.moveTo(f*h*0.15, -h*0.26);
-        ctx.lineTo(f*hemW*0.9, hemY + h*0.01);
-        ctx.stroke();
-      });
-    }
-    if(!back){
-      // 襟とリボン
-      poly([[-h*0.075,-h*0.425],[h*0.075,-h*0.425],[0,-h*0.345]], '#ffffff', true);
-      if(style!=='hakama'){
-        ell(-h*0.045, -h*0.375, h*0.045, h*0.032, oc.accent, true);
-        ell( h*0.045, -h*0.375, h*0.045, h*0.032, oc.accent, true);
-        ell(0, -h*0.375, h*0.028, h*0.028, oc.shade, true);
-      }
-      if(style==='robe'){
-        ctx.fillStyle = oc.shade;
-        ctx.fillRect(-h*0.185, -h*0.245, h*0.37, h*0.045);
-        ell(0, -h*0.222, h*0.04, h*0.04, '#ffd98a', true);
-      } else if(style==='apron'){
-        rr(-h*0.135, -h*0.36, h*0.27, h*0.20, h*0.04, '#fdf6ee', true);
-        rr(-h*0.075, -h*0.235, h*0.15, h*0.075, h*0.02, '#f2e2cc', true);
-      } else if(style==='hoodie'){
-        rr(-h*0.10, -h*0.24, h*0.20, h*0.085, h*0.03, oc.shade, true);
-        limb(-h*0.04, -h*0.40, -h*0.05, -h*0.31, h*0.022, '#ffffff');
-        limb( h*0.04, -h*0.40,  h*0.05, -h*0.31, h*0.022, '#ffffff');
-      } else if(style==='dress' && ap.item==='medbag'){
+        if(!back) ell(ax + fx*h*0.16, topY + h*0.055, h*0.15, h*0.035, accent || '#2e8f5b', true);
+        break;
+      case 'hat':
+        ell(ax, topY + h*0.05, h*0.30, h*0.06, accent || '#3a4a9f', true);
+        poly([[ax - h*0.17, topY + h*0.05],[ax + h*0.17, topY + h*0.05],
+              [ax + h*0.10, topY - h*0.34],[ax - h*0.02, topY - h*0.40]], accent || '#3a4a9f', true);
+        star(ax + h*0.03, topY - h*0.16, h*0.05, '#ffe98a');
+        break;
+      case 'nurse':
+        rr(ax - h*0.15, topY - h*0.06, h*0.30, h*0.13, h*0.05, '#ffffff', true);
         ctx.fillStyle = '#e84a5a';
-        ctx.fillRect(-h*0.07, -h*0.27, h*0.14, h*0.042);
-        ctx.fillRect(-h*0.021, -h*0.318, h*0.042, h*0.14);
-      }
-    }
-    if(!flare && style!=='cloak'){
-      // ショートパンツ／スカートの帯
-      rr(-h*0.20, -h*0.175, h*0.40, h*0.075, h*0.03, oc.shade, true);
+        ctx.fillRect(ax - h*0.022, topY - h*0.045, h*0.044, h*0.10);
+        ctx.fillRect(ax - h*0.05, topY - h*0.017, h*0.10, h*0.044);
+        break;
+      case 'star':
+        limb(ax + h*0.10, topY + h*0.02, ax + h*0.16, topY - h*0.16, h*0.03, '#8a6a3a');
+        star(ax + h*0.17, topY - h*0.20, h*0.09, '#ffd93c');
+        break;
+      case 'headband':
+        ctx.save();
+        beanPath(false); ctx.clip();
+        ctx.fillStyle = accent || '#e8e2d4';
+        ctx.fillRect(-h*0.4, -h*0.93, h*0.8, h*0.085);
+        ctx.fillStyle = '#c93c3c';
+        ell(faceX, -h*0.888, h*0.038, h*0.038, '#c93c3c');
+        ctx.restore();
+        limb(h*0.24, -h*0.90, h*0.36, -h*0.72 + Math.sin(t*3+(opts.phase||0))*h*0.02,
+             h*0.045, accent || '#e8e2d4');
+        break;
+      case 'feather':
+        ctx.save(); ctx.translate(ax + h*0.18, topY); ctx.rotate(0.5);
+        ell(0, -h*0.13, h*0.05, h*0.16, accent || '#7fd4c9', true);
+        ctx.restore();
+        break;
+      case 'cat':
+        [-1,1].forEach(function(sgn){
+          poly([[ax + sgn*h*0.10, topY + h*0.06],[ax + sgn*h*0.24, topY + h*0.04],
+                [ax + sgn*h*0.20, topY - h*0.16]], accent || '#5a4a72', true);
+          poly([[ax + sgn*h*0.145, topY + h*0.03],[ax + sgn*h*0.21, topY + h*0.02],
+                [ax + sgn*h*0.19, topY - h*0.09]], '#ffb7d5');
+        });
+        break;
+      case 'crown':
+        poly([[ax - h*0.16, topY + h*0.04],[ax - h*0.16, topY - h*0.12],
+              [ax - h*0.06, topY - h*0.03],[ax, topY - h*0.16],
+              [ax + h*0.06, topY - h*0.03],[ax + h*0.16, topY - h*0.12],
+              [ax + h*0.16, topY + h*0.04]], '#ffd93c', true);
+        break;
+      case 'sprout':
+        limb(ax, topY + h*0.02, ax, topY - h*0.10, h*0.03, '#3f9a52');
+        ell(ax - h*0.06, topY - h*0.12, h*0.07, h*0.04, '#5fce7a', true);
+        ell(ax + h*0.06, topY - h*0.14, h*0.07, h*0.04, '#5fce7a', true);
+        break;
+      case 'hood':
+        ctx.beginPath();
+        ctx.ellipse(faceX*0.7, -h*0.76, h*0.27, h*0.27, 0, Math.PI*0.95, Math.PI*2.05);
+        ctx.lineWidth = h*0.10; ctx.strokeStyle = accent || '#37304f'; ctx.lineCap = 'round';
+        ctx.stroke();
+        break;
     }
   }
-  // 役職の道具（背負い／手持ち）
-  function drawBackItem(item){
-    var bs = fx >= 0 ? -1 : 1;
-    if(item==='flag'){
-      limb(bs*h*0.22, -h*0.18, bs*h*0.38, -h*1.06, h*0.035, '#8a6a44');
-      poly([[bs*h*0.38,-h*1.06],[bs*h*0.38-bs*h*0.34,-h*0.97],[bs*h*0.38,-h*0.86]], '#ff8a3c', true);
-      star(bs*h*0.38-bs*h*0.15, -h*0.96, h*0.05, '#fff2dd');
-    } else if(item==='bow'){
-      ctx.strokeStyle = '#7a5a34'; ctx.lineWidth = Math.max(2,h*0.04); ctx.lineCap='round';
-      ctx.beginPath();
-      ctx.arc(bs*h*0.22, -h*0.32, h*0.30,
-        bs > 0 ? -Math.PI*0.45 : Math.PI*0.55,
-        bs > 0 ?  Math.PI*0.45 : Math.PI*1.45);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(240,240,230,.9)'; ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.moveTo(bs*h*0.22 + bs*h*0.21, -h*0.53);
-      ctx.lineTo(bs*h*0.22 + bs*h*0.21, -h*0.11);
-      ctx.stroke();
-    } else if(item==='sack'){
-      ell(bs*h*0.33, -h*0.26, h*0.16, h*0.18, '#a8845e', true);
-      rr(bs*h*0.33 - h*0.06, -h*0.50, h*0.12, h*0.10, h*0.035, '#c49a6e', true);
-    } else if(item==='backpack'){
-      rr(bs*h*0.24 - h*0.11, -h*0.42, h*0.22, h*0.30, h*0.08, '#a8845e', true);
-      rr(bs*h*0.24 - h*0.11, -h*0.42, h*0.22, h*0.10, h*0.05, '#7a6248', true);
-    }
-  }
-  function drawHandItem(item){
-    if(captured || lying || vault || push) return;
-    var hp = handPos(1);
-    if(item==='staff'){
-      limb(hp[0]+h*0.02, hp[1]+h*0.16, hp[0]+h*0.10, hp[1]-h*0.52, h*0.035, '#8a6a44');
-      ctx.shadowColor = '#6ea8ff'; ctx.shadowBlur = h*0.14;
-      ell(hp[0]+h*0.11, hp[1]-h*0.59, h*0.075, h*0.075, '#bcd6ff', false);
-      ctx.shadowBlur = 0;
-      ell(hp[0]+h*0.11, hp[1]-h*0.59, h*0.04, h*0.04, '#eaf3ff', false);
-      star(hp[0]+h*0.11, hp[1]-h*0.59, h*0.032, '#ffd98a');
-    } else if(item==='hammer'){
-      ctx.save();
-      ctx.translate(hp[0], hp[1]); ctx.rotate(-0.55);
-      ctx.fillStyle = '#a87c4c'; ctx.fillRect(-h*0.025,-h*0.26,h*0.05,h*0.32);
-      rr(-h*0.14,-h*0.40,h*0.28,h*0.15,h*0.03,'#9aa4b8',true);
-      ctx.restore();
-    } else if(item==='ofuda'){
-      ctx.save();
-      ctx.translate(hp[0], hp[1]); ctx.rotate(0.12);
-      rr(-h*0.06,-h*0.20,h*0.12,h*0.34,h*0.02,'#fff6e0',true);
-      ctx.fillStyle = '#d83a4a'; ctx.fillRect(-h*0.018,-h*0.14,h*0.036,h*0.22);
-      ctx.restore();
-    } else if(item==='medbag'){
-      var lp = handPos(-1);
-      rr(lp[0]-h*0.13, lp[1]-h*0.02, h*0.26, h*0.22, h*0.05, '#ffffff', true);
-      ctx.fillStyle = '#e84a5a';
-      ctx.fillRect(lp[0]-h*0.065, lp[1]+h*0.065, h*0.13, h*0.04);
-      ctx.fillRect(lp[0]-h*0.02, lp[1]+h*0.02, h*0.04, h*0.13);
+  // 役職の道具（固定）
+  function drawItem(item){
+    if(!item) return;
+    var handR = handPos(1), handL = handPos(-1);
+    switch(item){
+      case 'staff':
+        if(vault || push || captured || lying) break;
+        limb(handR[0], handR[1] + h*0.16, handR[0] + h*0.05, handR[1] - h*0.52, h*0.045, '#7a5230');
+        ell(handR[0] + h*0.055, handR[1] - h*0.58, h*0.075, h*0.075, '#7fd4ff', true);
+        ell(handR[0] + h*0.03, handR[1] - h*0.61, h*0.028, h*0.028, '#ffffff');
+        break;
+      case 'backpack':
+        rr(-h*0.40, -h*0.62, h*0.17, h*0.34, h*0.06, '#b4763c', true);
+        rr(-h*0.40, -h*0.62, h*0.17, h*0.12, h*0.05, '#8f5a2c', true);
+        break;
+      case 'medbag':
+        if(vault || push || captured || lying) break;
+        rr(handL[0] - h*0.13, handL[1] + h*0.02, h*0.26, h*0.20, h*0.04, '#ffffff', true);
+        ctx.fillStyle = '#e84a5a';
+        ctx.fillRect(handL[0] - h*0.025, handL[1] + h*0.05, h*0.05, h*0.14);
+        ctx.fillRect(handL[0] - h*0.07, handL[1] + h*0.095, h*0.14, h*0.05);
+        break;
+      case 'flag':
+        limb(-h*0.20, -h*0.30, -h*0.26, -h*1.18, h*0.035, '#7a5230');
+        var wv = Math.sin(t*5 + (opts.phase||0)) * h*0.03;
+        poly([[-h*0.26, -h*1.18],[-h*0.26 + h*0.34, -h*1.10 + wv],[-h*0.26, -h*0.94]],
+             '#ffcf3c', true);
+        star(-h*0.13, -h*1.06 + wv*0.5, h*0.05, '#ff7a3c');
+        break;
+      case 'sack':
+        ell(-h*0.34, -h*0.42, h*0.16, h*0.20, '#c9a86a', true);
+        poly([[-h*0.40, -h*0.58],[-h*0.28, -h*0.58],[-h*0.34, -h*0.68]], '#a8874f', true);
+        break;
+      case 'ofuda':
+        if(vault || push || captured || lying) break;
+        ctx.save(); ctx.translate(handR[0], handR[1]); ctx.rotate(0.25);
+        rr(-h*0.055, -h*0.30, h*0.11, h*0.30, h*0.015, '#fff8e8', true);
+        ctx.fillStyle = '#c93c3c';
+        ctx.fillRect(-h*0.03, -h*0.26, h*0.06, h*0.05);
+        ctx.fillStyle = '#3a2a3a';
+        ctx.fillRect(-h*0.012, -h*0.18, h*0.024, h*0.14);
+        ctx.restore();
+        break;
+      case 'bow':
+        if(vault || push || captured || lying) break;
+        ctx.strokeStyle = '#7a5230'; ctx.lineWidth = h*0.04; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(handL[0] - h*0.05, handL[1] - h*0.10, h*0.30, -Math.PI*0.42, Math.PI*0.42);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(240,240,240,.85)'; ctx.lineWidth = Math.max(1.2, h*0.016);
+        ctx.beginPath();
+        ctx.moveTo(handL[0] - h*0.05 + Math.cos(-Math.PI*0.42)*h*0.30,
+                   handL[1] - h*0.10 + Math.sin(-Math.PI*0.42)*h*0.30);
+        ctx.lineTo(handL[0] - h*0.05 + Math.cos(Math.PI*0.42)*h*0.30,
+                   handL[1] - h*0.10 + Math.sin(Math.PI*0.42)*h*0.30);
+        ctx.stroke();
+        break;
+      case 'hammer':
+        if(vault || push || captured || lying) break;
+        limb(handR[0], handR[1] + h*0.10, handR[0] + h*0.10, handR[1] - h*0.34, h*0.045, '#7a5230');
+        rr(handR[0] - h*0.02, handR[1] - h*0.48, h*0.26, h*0.15, h*0.03, '#8a93a8', true);
+        break;
     }
   }
 
-  // ================= キラー（固定デザイン） =================
   if(killerType){
-    if(killerType==='hidden'){
-      // 影姿: 黒い影の少女＋光る目だけ
-      var dark = {main:'#171a2a', shade:'#0c0e1a', hi:'#2c3350'};
-      drawHairBack('long', dark);
-      drawLegs('#171a2a', '#0c0e1a', null);
-      drawOutfit({outfit:'dress', item:null}, {main:'#171a2a', shade:'#0c0e1a', accent:'#2c3350'});
-      drawArms('#171a2a', '#232840');
-      drawHeadBase({main:'#232840', shade:'#171a2a'});
-      drawHairFront('long', dark);
-      drawFace(null, {glowEyes:'#ffd98a', cheek:false, mouth:'none'});
-    } else if(killerType==='knight'){
-      // 亡霊の騎士: 兜のちび騎士・マント・剣
-      var steel = {main:'#8fa3c8', shade:'#5a6a92', accent:'#3550c8'};
-      poly([[-h*0.22,-h*0.42],[h*0.22,-h*0.42],[h*0.34,-h*0.04],[0,-h*0.12],[-h*0.34,-h*0.04]],
-           back ? '#2c3a6e' : '#22305c', true);
-      drawLegs('#39466a', '#232c48', null);
-      drawOutfit({outfit:'robe', item:null}, steel);
-      if(!back){
-        ell(faceX*0.4, -h*0.30, h*0.055, h*0.065, '#3550c8', true);
-        ell(faceX*0.4, -h*0.315, h*0.028, h*0.033, '#c9d6ff', false);
-      }
-      ell(-h*0.21, -h*0.40, h*0.10, h*0.085, '#b8c8e4', true);   // 肩当て
-      ell( h*0.21, -h*0.40, h*0.10, h*0.085, '#b8c8e4', true);
-      // 左腕
-      var lhp = handPos(-1);
-      limb(-h*0.18, -h*0.38, lhp[0], lhp[1], h*0.11, steel.shade);
-      ell(lhp[0], lhp[1], h*0.062, h*0.058, steel.main, true);
-      // 右腕＋剣（攻撃で振り上げ）
-      var rhp = vault ? handPos(1) : [h*0.30, -h*0.22 - swing*h*0.04];
-      limb(h*0.18, -h*0.38, rhp[0], rhp[1], h*0.11, steel.shade);
-      var raise = vault ? 0.95
-        : opts.atkPhase==='windup' ? -2.3 : opts.atkPhase==='recover' ? 0.8 : -0.55;
+    drawKiller(killerType);
+  } else {
+    var design = ROLE_DESIGNS[roleId] || CPU_DESIGN;
+    drawItemBack(design.item);
+    drawFeet(design.shoe || '#5a4a72');
+    drawBody(design, false);
+    drawFace(design, 'surv');
+    drawArms(design.body, design.face || '#ffe3c8', null);
+    drawAccessory(design.accessory, design.accent);
+    if(design.item!=='flag' && design.item!=='backpack' && design.item!=='sack') drawItem(design.item);
+    if(opts.state==='injured' && !lying){
+      // 絆創膏
       ctx.save();
-      ctx.translate(rhp[0], rhp[1]); ctx.rotate(raise);
-      poly([[-h*0.04,0],[0,-h*0.58],[h*0.04,0]], '#e6efff', true);
-      ctx.fillStyle = '#c89a3a'; ctx.fillRect(-h*0.10,-h*0.01,h*0.20,h*0.04);
-      ctx.fillStyle = '#5a4028'; ctx.fillRect(-h*0.028,0,h*0.056,h*0.10);
+      ctx.translate(h*0.19, -h*0.52); ctx.rotate(0.6);
+      ctx.fillStyle = '#ffe9d2';
+      ctx.fillRect(-h*0.09, -h*0.026, h*0.18, h*0.052);
+      ctx.fillRect(-h*0.03, -h*0.07, h*0.06, h*0.14);
       ctx.restore();
-      ell(rhp[0], rhp[1], h*0.062, h*0.058, steel.main, true);
-      // 頭（兜の中の影と光る目）
-      drawHeadBase({main:'#2a3350', shade:'#1a2138'});
-      if(!back) drawFace(null, {glowEyes:'#9fc0ff', cheek:false, mouth:'none'});
-      // 兜ドームと頬当て
-      ctx.beginPath();
-      ctx.ellipse(faceX*0.35, HY - HRY*0.30, HRX*1.06, HRY*0.88, 0, Math.PI, 0);
-      ctx.closePath();
-      ctx.fillStyle = '#b8c8e4'; ctx.fill();
-      ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.lineJoin='round'; ctx.stroke();
-      rr(faceX*0.35 - HRX*1.02, HY - HRY*0.42, HRX*2.04, h*0.055, h*0.025, '#8fa3c8', true);
-      [-1,1].forEach(function(sgn){
-        poly([[faceX*0.35+sgn*HRX*0.98, HY-HRY*0.3],[faceX*0.35+sgn*HRX*0.72, HY-HRY*0.3],
-              [faceX*0.35+sgn*HRX*0.80, HY+HRY*0.55]], '#8fa3c8', true);
-      });
-      ell(faceX*0.35, HY - HRY*0.62, h*0.04, h*0.04, '#3550c8', true);
-      // 羽飾り
-      ctx.save();
-      ctx.translate(faceX*0.35 - fx*h*0.04, HY - HRY*1.12); ctx.rotate(0.35 - fx*0.3);
-      ell(0, -h*0.08, h*0.07, h*0.15, '#4a6cf7', true);
-      ctx.restore();
-    } else if(killerType==='beast'){
-      // 魔物: 角と牙のちび魔物
-      var fur = {main:'#a8703f', shade:'#7a4a26', hi:'#d9a86a'};
-      ctx.strokeStyle = fur.shade; ctx.lineWidth = h*0.06; ctx.lineCap='round';
-      ctx.beginPath();
-      ctx.moveTo(-fx*h*0.1, -h*0.18);
-      ctx.quadraticCurveTo(-h*0.42, -h*0.14, -h*0.40, -h*0.42 + Math.sin(t*3+(opts.phase||0))*h*0.04);
-      ctx.stroke();
-      poly([[-h*0.40,-h*0.50],[-h*0.32,-h*0.38],[-h*0.47,-h*0.36]], fur.shade, true);
-      // 角と耳
-      [-1,1].forEach(function(sgn){
-        poly([[sgn*h*0.14,HY-HRY*0.8],[sgn*h*0.34,HY-HRY*1.5],[sgn*h*0.28,HY-HRY*0.65]], '#e8dcc0', true);
-        poly([[sgn*h*0.24,HY-HRY*0.55],[sgn*h*0.44,HY-HRY*0.85],[sgn*h*0.36,HY-HRY*0.15]], fur.shade, true);
-        poly([[sgn*h*0.29,HY-HRY*0.48],[sgn*h*0.40,HY-HRY*0.70],[sgn*h*0.35,HY-HRY*0.30]], '#f2a8b8', false);
-      });
-      drawLegs('#f2c49a', fur.shade, null);
-      drawOutfit({outfit:'hoodie', item:null}, {main:'#7a4a26', shade:'#5a3418', accent:'#d9a86a'});
-      drawArms(fur.main, '#f2c49a', '#fff6e0');
-      drawHeadBase({main:'#ffe6d2', shade:'#f2c8a8'});
-      drawHairFront('spiky', fur);
-      drawFace(partById('eyeColor','red'), {mouth:'fang', cheek:false, angry:true, browCol:'#5a3418'});
-      if(!back) ell(faceX, HY + h*0.075, h*0.035, h*0.024, '#8a4a3a', false);
-    } else if(killerType==='wraith'){
-      // 悪霊: 半透明の幽霊少女
-      var ghostHair = {main:'#2c3350', shade:'#1c2138', hi:'#5a6a9a'};
-      var sway = Math.sin(t*2.4 + (opts.phase||0)) * h*0.02;
-      drawHairBack('long', ghostHair);
-      // 幽霊の裾（足なし・波打つ）
-      ctx.beginPath();
-      ctx.moveTo(-h*0.20, -h*0.42);
-      ctx.quadraticCurveTo(0, -h*0.46, h*0.20, -h*0.42);
-      ctx.lineTo(h*0.27 + sway, -h*0.10);
-      var scallops = 4;
-      for(var gi=0;gi<scallops;gi++){
-        var gx0 = h*0.27 - gi*(h*0.54/scallops) + sway;
-        ctx.quadraticCurveTo(gx0 - h*0.54/scallops/2, -h*0.02 + Math.sin(t*3+gi*1.3)*h*0.025,
-                             gx0 - h*0.54/scallops, -h*0.10);
-      }
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(226,234,255,.92)'; ctx.fill();
-      ctx.strokeStyle = 'rgba(120,135,190,.8)'; ctx.lineWidth = lw; ctx.lineJoin='round'; ctx.stroke();
-      drawArms('rgba(196,208,240,.95)', '#eef2ff');
-      drawHeadBase({main:'#f4f6ff', shade:'#d8def2'});
-      drawHairFront('long', ghostHair);
-      drawFace({main:'#3a4468', deep:'#14161f', hi:'#8a9ad4'}, {cheek:false});
     }
-    if(opts.stun) drawStunStars(ctx, h*0.7, h, t);
-    ctx.restore();
-    return;
-  }
-
-  // ================= サバイバー（パーツ制） =================
-  var ap = appearanceFor(roleId, opts.appearance);
-  var hairCol = partById('hairColor', ap.hairColor);
-  var eyeCol = partById('eyeColor', ap.eyeColor);
-  var skinCol = partById('skin', ap.skin);
-  var outfitCol = partById('outfitColor', ap.outfitColor);
-  drawBackItem(ap.item);
-  drawHairBack(ap.hair, hairCol);
-  drawLegs(skinCol.main, '#8a5a44', '#ffffff');
-  drawOutfit(ap, outfitCol);
-  drawArms(outfitCol.main, skinCol.main);
-  drawHeadBase(skinCol);
-  drawHairFront(ap.hair, hairCol);
-  drawFace(eyeCol, {});
-  if(ap.mask && !back && !lying){
-    // 盗賊の口元マスク
-    ctx.beginPath();
-    ctx.moveTo(faceX - HRX*0.72, HY + h*0.075);
-    ctx.quadraticCurveTo(faceX, HY + h*0.03, faceX + HRX*0.72, HY + h*0.075);
-    ctx.quadraticCurveTo(faceX + HRX*0.6, HY + HRY*0.92, faceX, HY + HRY*0.95);
-    ctx.quadraticCurveTo(faceX - HRX*0.6, HY + HRY*0.92, faceX - HRX*0.72, HY + h*0.075);
-    ctx.closePath();
-    ctx.fillStyle = '#4a4468'; ctx.fill();
-    ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.stroke();
-  }
-  drawAccessory(ap.accessory, outfitCol);
-  drawHandItem(ap.item);
-  if(opts.state==='injured'){
-    ctx.save();
-    ctx.translate(h*0.20, HY - HRY*0.55); ctx.rotate(0.6);
-    ctx.fillStyle = '#fff6ee';
-    ctx.fillRect(-h*0.10, -h*0.028, h*0.20, h*0.056);
-    ctx.fillRect(-h*0.032, -h*0.08, h*0.064, h*0.16);
-    ctx.restore();
   }
   if(opts.stun) drawStunStars(ctx, h*0.7, h, t);
   ctx.restore();
+
+  function drawItemBack(item){
+    if(item==='flag' || item==='backpack' || item==='sack') drawItem(item);
+  }
+  function drawKiller(type){
+    if(type === 'hidden'){
+      var hd = {body:'#241d33', shade:'#120e1e', pattern:'none', face:'#241d33'};
+      drawFeet('#171226');
+      drawBody(hd, false);
+      if(!back){
+        var px = faceX, py = -h*0.74;
+        [-1,1].forEach(function(sgn){
+          ctx.shadowColor = '#ffb13c'; ctx.shadowBlur = h*0.07;
+          ell(px + sgn*h*0.075*plateSquash, py - h*0.015, h*0.028, h*0.044, '#ffdf6b');
+          ctx.shadowBlur = 0;
+        });
+      }
+      drawArms('#241d33', '#171226', null);
+      return;
+    }
+    if(type === 'knight'){
+      // マント（背後）
+      poly([[-h*0.30, -h*0.78],[h*0.30, -h*0.78],[h*0.42, -h*0.06],[-h*0.42, -h*0.06]],
+           '#5e1f2e', true);
+      drawFeet('#3c4258');
+      var kd = {body:'#7d8aa8', shade:'#4c5878', pattern:'belt',
+                patternColor:'#3c4258', face:'#2c3248'};
+      drawBody(kd, false);
+      // 胸当て
+      ctx.save(); beanPath(false); ctx.clip();
+      ctx.fillStyle = 'rgba(210,222,245,.35)';
+      ctx.beginPath(); ctx.ellipse(0, -h*0.52, h*0.24, h*0.20, 0, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+      if(!back){
+        // 兜のスリットと光る目
+        var px2 = faceX, py2 = -h*0.74;
+        rr(px2 - h*0.17*plateSquash, py2 - h*0.075, h*0.34*plateSquash, h*0.15,
+           h*0.06, '#232838', true);
+        [-1,1].forEach(function(sgn){
+          ctx.shadowColor = '#ff5a5a'; ctx.shadowBlur = h*0.05;
+          ell(px2 + sgn*h*0.075*plateSquash, py2, h*0.026, h*0.034, '#ff7a6b');
+          ctx.shadowBlur = 0;
+        });
+        ctx.strokeStyle = 'rgba(20,24,40,.8)'; ctx.lineWidth = Math.max(1.4, h*0.02);
+        for(var vi=-2;vi<=2;vi++){
+          ctx.beginPath();
+          ctx.moveTo(px2 + vi*h*0.045*plateSquash, py2 + h*0.10);
+          ctx.lineTo(px2 + vi*h*0.045*plateSquash, py2 + h*0.17);
+          ctx.stroke();
+        }
+      }
+      // 兜ドームと羽飾り
+      ctx.beginPath();
+      ctx.ellipse(faceX*0.5, -h*0.90, h*0.27, h*0.20, 0, Math.PI, Math.PI*2);
+      ctx.closePath();
+      ctx.fillStyle = '#96a5c4'; ctx.fill();
+      ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.stroke();
+      ctx.strokeStyle = '#c93c4a'; ctx.lineWidth = h*0.09; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(faceX*0.5, -h*1.08);
+      ctx.quadraticCurveTo(faceX*0.5 - h*0.05, -h*1.22, faceX*0.5 - h*0.30, -h*1.16);
+      ctx.stroke();
+      drawArms('#7d8aa8', '#4c5878', null);
+      // 剣（攻撃で振り上げ／振り下ろし）
+      if(!vault){
+        var hp = handPos(1);
+        var ang = opts.atkPhase==='windup' ? -2.35
+                : opts.atkPhase==='recover' ? 0.75 : -0.5;
+        ctx.save(); ctx.translate(hp[0], hp[1]); ctx.rotate(ang);
+        limb(0, h*0.06, 0, -h*0.10, h*0.05, '#5a4028');
+        rr(-h*0.09, -h*0.13, h*0.18, h*0.045, h*0.02, '#c9a83c', true);
+        poly([[-h*0.035, -h*0.13],[h*0.035, -h*0.13],[h*0.012, -h*0.62],[0, -h*0.70],
+              [-h*0.012, -h*0.62]], '#dfe8f8', true);
+        ctx.restore();
+      }
+      return;
+    }
+    if(type === 'beast'){
+      // しっぽ
+      ctx.strokeStyle = '#4a3358'; ctx.lineWidth = h*0.09; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(h*0.28, -h*0.18);
+      ctx.quadraticCurveTo(h*0.52, -h*0.10,
+        h*0.50, -h*0.42 + Math.sin(t*3.4 + (opts.phase||0))*h*0.05);
+      ctx.stroke();
+      ell(h*0.50, -h*0.46 + Math.sin(t*3.4 + (opts.phase||0))*h*0.05,
+          h*0.07, h*0.09, '#6a4a7d', true);
+      drawFeet('#3a2748');
+      var bd = {body:'#5d406e', shade:'#3a2748', pattern:'dots',
+                patternColor:'rgba(30,18,44,.55)', face:'#e8c9a8'};
+      drawBody(bd, false);
+      // 角と耳
+      [-1,1].forEach(function(sgn){
+        poly([[sgn*h*0.13, -h*0.94],[sgn*h*0.30, -h*0.90],[sgn*h*0.34, -h*1.16]],
+             '#e8dcc4', true);
+        poly([[sgn*h*0.24, -h*0.84],[sgn*h*0.38, -h*0.80],[sgn*h*0.30, -h*0.62]],
+             '#4a3358', true);
+      });
+      drawFace(bd, 'beast');
+      drawArms('#5d406e', '#4a3358', '#e8dcc4');
+      return;
+    }
+    // wraith（悪霊）: 半透明・裾が波打つ・白い仮面
+    var floatY = Math.sin(t*2.0 + (opts.phase||0)) * h*0.03;
+    ctx.translate(0, floatY - h*0.05);
+    var wd = {body:'rgba(190,200,235,.75)', shade:'rgba(120,130,190,.6)',
+              pattern:'none', face:'#f4f2fa'};
+    drawBody(wd, true);
+    // 長い髪（両脇）
+    [-1,1].forEach(function(sgn){
+      ctx.fillStyle = 'rgba(44,38,72,.85)';
+      ctx.beginPath();
+      ctx.moveTo(sgn*h*0.20, -h*0.96);
+      ctx.quadraticCurveTo(sgn*h*0.36, -h*0.70, sgn*h*0.30, -h*0.34);
+      ctx.quadraticCurveTo(sgn*h*0.22, -h*0.55, sgn*h*0.16, -h*0.80);
+      ctx.closePath(); ctx.fill();
+    });
+    drawFace(wd, 'wraith');
+    drawArms('rgba(190,200,235,.8)', 'rgba(230,235,250,.9)', null);
+  }
 }
 function drawStunStars(ctx, w, h, t){
   ctx.fillStyle = '#ffd98a';
@@ -6197,7 +5905,7 @@ function drawCharacters(ctx, t, scale, toScreen, vp, labels){
         pushDy = pushOpt.dirZ * pShift;
       }
       drawBean(ctx, p[0] + capDx + pushDx, p[1] + hPx*0.32 + capDy + pushDy, hPx, face, {
-        color: role.color, roleId: role.id, appearance: s.appearance, state: s.state,
+        color: role.color, roleId: role.id, state: s.state,
         vault: vaultDrawOpt(s), push: pushOpt,
         moving: s.moving, walkPhase: s.walkPhase, moveVx: s.vx,
         alpha: s.state==='dead' ? 0.45 : (s.inLocker ? 0.75 : 1),
@@ -6229,7 +5937,7 @@ function drawCharacters(ctx, t, scale, toScreen, vp, labels){
         var cs = k.carrying;
         var crole = cs.role;
         drawBean(ctx, p2[0] + face2.x*hPx2*0.18, p2[1] - hPx2*0.52, hPx2*0.68, face2, {
-          color: crole.color, roleId: crole.id, appearance: cs.appearance, state:'downed',
+          color: crole.color, roleId: crole.id, state:'downed',
           moving:false, t:t, phase: cs.phaseSeed||0
         });
         labels.push([p2[0], p2[1] - hPx2*1.28,
@@ -6323,7 +6031,7 @@ function drawHome2D(ctx, w, h, t){
     var isFav = i === 2;
     var bh2 = u * (isFav ? 0.30 : 0.21);
     drawBean(ctx, w*xs[i], baseY, bh2, {x:0.2, z:1}, {
-      color: role.color, roleId: role.id, appearance: isFav ? myAppearance : null,
+      color: role.color, roleId: role.id,
       moving:false, t:t, phase:i*1.4,
       ring: isFav, ringColor:'rgba(255,217,138,.9)'
     });
@@ -6428,7 +6136,6 @@ function drawLobby2D(ctx, w, h, t){
       var role = ROLES[sv.roleIdx];
       drawBean(ctx, X(seatX[i]), Y(6.15), 1.72*u, {x:0, z:1}, {
         color: sv.cpu ? 0x6a7288 : role.color, roleId: sv.cpu ? null : role.id,
-        appearance: sv.cpu ? null : sv.appearance,
         moving:false, t:t, phase: i*1.3,
         alpha: sv.cpu ? 0.75 : 1,
         ring: sv.isMe, ringColor:'rgba(255,217,138,.95)'
@@ -6908,7 +6615,7 @@ function render2D(t, dt){
     updateMapVisibility();
     if(homeScreen !== 'play'){
       drawHome2D(ctx, w, h, t);
-      if(homeScreen === 'character'){ drawCharDetail(t); drawCustomizePreview(t); }
+      if(homeScreen === 'character'){ drawCharDetail(t); }
     } else {
       // プレイ/部屋画面: 校舎全体を薄暗く
       var fitScale = Math.min(w/102, h/78);
