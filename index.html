@@ -5283,36 +5283,37 @@ function drawLockersPalletsTraps(ctx, t, scale, toScreen, viewL, viewR, viewT, v
     ctx.translate(p[0], p[1]);
     if(pal.axis === 'z') ctx.rotate(Math.PI/2);
     if(pal.state === 'up'){
-      // 立った板: 通路を塞ぐ厚いパネル＋支柱
-      ctx.fillStyle = 'rgba(0,0,0,.32)';
-      ctx.fillRect(-1.6*scale + scale*0.1, -0.2*scale + scale*0.16, 3.2*scale, 0.4*scale);
+      // 立った板: 見た目の大きさは判定（長さ3.2m×厚さ0.56m）に合わせる
       for(var i=0;i<4;i++){
         ctx.fillStyle = i%2 ? '#654a2c' : '#8a6a44';
-        ctx.fillRect((-1.6 + i*0.8)*scale, -0.2*scale, 0.8*scale, 0.4*scale);
+        ctx.fillRect((-1.6 + i*0.8)*scale, -0.28*scale, 0.8*scale, 0.56*scale);
         ctx.strokeStyle = 'rgba(20,14,8,.8)'; ctx.lineWidth = Math.max(1.2, scale*0.04);
-        ctx.strokeRect((-1.6 + i*0.8)*scale, -0.2*scale, 0.8*scale, 0.4*scale);
+        ctx.strokeRect((-1.6 + i*0.8)*scale, -0.28*scale, 0.8*scale, 0.56*scale);
       }
       ctx.fillStyle = '#4e3822';
       [-1.35,0,1.35].forEach(function(dx){
-        ctx.fillRect((dx-0.09)*scale, -0.3*scale, 0.18*scale, 0.6*scale);
+        ctx.fillRect((dx-0.09)*scale, -0.28*scale, 0.18*scale, 0.56*scale);
       });
     } else if(pal.state === 'down'){
-      // 倒れた板: 斜めスロープ（-z側へ伸びる）
+      // 倒れた板: 見た目はコリジョン（長さ3.2m×厚さ0.56m・中心）ぴったり
       var k = Math.min(1, pal.animT);
-      var ext = 0.4 + 1.25*k;
-      ctx.fillStyle = 'rgba(0,0,0,.32)';
-      ctx.fillRect(-1.6*scale + scale*0.1, -ext*scale + scale*0.16, 3.2*scale, ext*scale);
-      for(var j=0;j<4;j++){
+      var half = 0.28 * (0.7 + 0.3*k);   // 倒れるアニメ中だけ少し細い
+      for(var j=0;j<3;j++){
         ctx.fillStyle = j%2 ? '#8a6a44' : '#654a2c';
-        var y0 = -ext + (ext/4)*j;
-        ctx.fillRect(-1.6*scale, y0*scale, 3.2*scale, (ext/4)*scale);
+        var y0 = -half + (half*2/3)*j;
+        ctx.fillRect(-1.6*scale, y0*scale, 3.2*scale, (half*2/3)*scale);
         ctx.strokeStyle = 'rgba(20,14,8,.8)'; ctx.lineWidth = Math.max(1.2, scale*0.04);
-        ctx.strokeRect(-1.6*scale, y0*scale, 3.2*scale, (ext/4)*scale);
+        ctx.strokeRect(-1.6*scale, y0*scale, 3.2*scale, (half*2/3)*scale);
       }
+      // 横木（判定の範囲内に収める）
+      ctx.fillStyle = '#4e3822';
+      [-1.35,0,1.35].forEach(function(dx){
+        ctx.fillRect((dx-0.09)*scale, -half*scale, 0.18*scale, half*2*scale);
+      });
       ctx.strokeStyle = 'rgba(255,220,150,.55)';
       ctx.lineWidth = Math.max(2, scale*0.06);
       ctx.beginPath();
-      ctx.moveTo(-1.6*scale, -ext*scale); ctx.lineTo(1.6*scale, -ext*scale);
+      ctx.moveTo(-1.6*scale, -half*scale); ctx.lineTo(1.6*scale, -half*scale);
       ctx.stroke();
     } else {
       // 破壊された残骸
