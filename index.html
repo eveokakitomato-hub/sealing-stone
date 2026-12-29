@@ -130,7 +130,7 @@
     <div>部屋コード</div>
     <div id="roomCodeDisp">-----</div>
     <div style="display:flex;gap:10px">
-      <button class="modeBtn sel" id="factionSurvivorBtn">逃げる側</button>
+      <button class="modeBtn sel" id="factionSurvivorBtn">サバイバー</button>
       <button class="modeBtn" id="factionKillerBtn">キラー</button>
     </div>
     <div id="lobbyList"></div>
@@ -202,7 +202,7 @@ var CFG = {
   palletStunTime: 2,        // 板を倒したとき範囲内のキラーのスタン時間
   palletStunRange: 1.2,     // 板スタンの範囲（板中心からの距離）
   palletUseRange: 2.4,      // 板を倒す/乗り越える操作が届く距離
-  windowVaultSurvivor: 0.7, // 窓の乗り越え時間（逃げる側）
+  windowVaultSurvivor: 0.7, // 窓の乗り越え時間（サバイバー）
   windowVaultKiller: 1.8,   // 窓の乗り越え時間（キラー）
   windowUseRange: 2.3,      // 窓の乗り越え操作が届く距離
   lockerOpenTime: 1.0,      // キラーがロッカーを開ける時間
@@ -3206,7 +3206,7 @@ function updateSelectVisibility(online){
   document.getElementById('roleGrid').style.display = showRole ? '' : 'none';
   document.getElementById('killerHead').style.display = showKiller ? '' : 'none';
   document.getElementById('killerGrid').style.display = showKiller ? '' : 'none';
-  document.getElementById('roleHead').textContent = online ? '逃げる側の役' : 'あなたの役を選ぶ';
+  document.getElementById('roleHead').textContent = online ? 'サバイバーの役' : 'あなたの役を選ぶ';
   document.getElementById('killerHead').textContent =
     (online && NET.faction!=='killer') ? 'CPUキラーを選ぶ（ホスト）' : 'キラーを選ぶ';
 }
@@ -3306,11 +3306,11 @@ function renderLobby(){
   }
   survivorMembers.forEach(function(m){
     var rd = roleById(m.roleId);
-    rows += '<div class="lobbyRow">逃げる側 ' + escapeHtml(m.name) +
+    rows += '<div class="lobbyRow">サバイバー ' + escapeHtml(m.name) +
       '（' + rd.name + '）' + tag(m) + '</div>';
   });
   for(var i=survivorMembers.length;i<4;i++)
-    rows += '<div class="lobbyRow"><span class="cpu">逃げる側 CPU</span></div>';
+    rows += '<div class="lobbyRow"><span class="cpu">サバイバー CPU</span></div>';
   document.getElementById('lobbyList').innerHTML = rows;
   var isHost = room.hostId===NET.clientId;
   document.getElementById('netStartBtn').style.display = isHost ? '' : 'none';
