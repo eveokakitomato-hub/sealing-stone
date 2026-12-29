@@ -4531,6 +4531,25 @@ function isInViewCone(vp, tx, tz, radius){
   var slack = Math.asin(Math.min(1, radius/d));
   return Math.abs(angDiff(a, vp.yaw)) <= vp.cone/2 + slack;
 }
+// 明るく再描画してよいか: 視界扇形内かつ壁などの遮蔽がなく視線が通っている場合のみ。
+// （封印石・板・窓・処刑台とも、壁の向こうでは影の中で薄暗く見えるだけ）
+// axis: 長いオブジェクトの長手方向 ('x'|'z'|null)。サンプル点のどれかへ視線が通れば可。
+function isBrightVisible(vp, tx, tz, radius, axis){
+  if(!isInViewCone(vp, tx, tz, radius)) return false;
+  var pts = [[tx, tz]];
+  var r = Math.max(0.3, radius * 0.7);
+  if(axis === 'x' || axis === 'z'){
+    var ux = axis === 'x' ? 1 : 0, uz = axis === 'x' ? 0 : 1;
+    pts.push([tx + ux*r, tz + uz*r], [tx - ux*r, tz - uz*r],
+             [tx + uz*0.3, tz + ux*0.3], [tx - uz*0.3, tz - ux*0.3]);
+  } else {
+    pts.push([tx + r, tz], [tx - r, tz], [tx, tz + r], [tx, tz - r]);
+  }
+  for(var i=0;i<pts.length;i++){
+    if(losClearVision(vp.ox, vp.oz, pts[i][0], pts[i][1])) return true;
+  }
+  return false;
+}
 function visibilityPolygon(vp){
   var boxes = visionBlockers(vp.ox, vp.oz, vp.R);
   var angles = [];
@@ -4929,11 +4948,11 @@ function patternFor(ctx, tex, tilePx){
   return patternCache[key];
 }
 // 窓（乗り越え可能）: ガラス色の帯。
-// brightOnly のときは視界扇形内の窓だけを描く（暗幕の上に明るく再描画用）。
+// brightOnly のときは視線の通った窓だけを描く（暗幕の上に明るく再描画用）。
 function drawWindows(ctx, scale, toScreen, viewL, viewR, viewT, viewB, vp, brightOnly){
   windows.forEach(function(win){
     if(win.x < viewL || win.x > viewR || win.z < viewT || win.z > viewB) return;
-    if(brightOnly && !isInViewCone(vp, win.x, win.z, 0.85)) return;
+    if(brightOnly && !isBrightVisible(vp, win.x, win.z, 0.85, win.axis === 'z' ? 'z' : 'x')) return;
     var p = toScreen(win.x, win.z);
     ctx.save();
     ctx.translate(p[0], p[1]);
@@ -5090,8 +5109,8 @@ function drawGatesHooksStones(ctx, t, scale, toScreen, viewL, viewR, viewT, view
     ctx.restore();
   });
   hooks.forEach(function(hk){
-    // 処刑台も封印石・板・窓と同じく、視界扇形内なら影がかからない
-    if(brightOnly && !isInViewCone(vp, hk.x, hk.z, 1.6)) return;
+    // 視線が通っているときだけ明るく再描画（壁の向こうでは影の中で薄暗いまま）
+    if(brightOnly && !isBrightVisible(vp, hk.x, hk.z, 1.6, null)) return;
     if(hk.x < viewL-3 || hk.x > viewR+3 || hk.z < viewT-3 || hk.z > viewB+3) return;
     var p = toScreen(hk.x, hk.z);
     ctx.save();
@@ -5161,7 +5180,7 @@ function drawGatesHooksStones(ctx, t, scale, toScreen, viewL, viewR, viewT, view
     ctx.restore();
   });
   stones.forEach(function(st, idx){
-    if(brightOnly && !isInViewCone(vp, st.x, st.z, 1.7)) return;
+    if(brightOnly && !isBrightVisible(vp, st.x, st.z, 1.7, null)) return;
     if(st.x < viewL-3 || st.x > viewR+3 || st.z < viewT-3 || st.z > viewB+3) return;
     var p = toScreen(st.x, st.z);
     ctx.save();
@@ -5256,7 +5275,7 @@ function drawLockersPalletsTraps(ctx, t, scale, toScreen, viewL, viewR, viewT, v
     ctx.restore();
   });
   pallets.forEach(function(pal, idx){
-    if(brightOnly && !isInViewCone(vp, pal.x, pal.z, 1.6)) return;
+    if(brightOnly && !isBrightVisible(vp, pal.x, pal.z, 1.6, pal.axis === 'z' ? 'z' : 'x')) return;
     if(pal.x < viewL-3 || pal.x > viewR+3 || pal.z < viewT-3 || pal.z > viewB+3) return;
     var p = toScreen(pal.x, pal.z);
     ctx.save();
@@ -6148,7 +6167,7 @@ window.__game2d = {
   get gateOpen(){ return gateOpen; },
   staticBoxes: STATIC_BOXES, floors: FLOORS, roomSigns: ROOM_SIGNS,
   colliders: colliders, pallets: pallets, lockers: lockers, windows: windows,
-  isPointVisible: isPointVisible, viewParams: viewParams, isInViewCone: isInViewCone, drawWorld: drawWorld,
+  isPointVisible: isPointVisible, viewParams: viewParams, isInViewCone: isInViewCone, isBrightVisible: isBrightVisible, drawWorld: drawWorld,
   visibilityPolygon: visibilityPolygon, losClearVision: losClearVision,
   moveVector: moveVector, updateLobby3D: updateLobby3D,
   drawLobby2D: drawLobby2D, render2D: render2D, aim: aim,
