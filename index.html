@@ -35,10 +35,10 @@
     background:radial-gradient(ellipse at center, transparent 60%, rgba(120,40,200,.55) 100%); }
   #warnText { position:fixed; left:50%; top:12%; transform:translateX(-50%); color:#ff9a9a; font-size:17px; font-weight:800;
     text-shadow:0 2px 8px #000; display:none; z-index:11; pointer-events:none; }
-  #overlay { position:fixed; inset:0; background:rgba(5,8,18,.9); display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:14px; z-index:20; color:#e6ecff; text-align:center; padding:26px 18px; overflow-y:auto; }
-  #overlay h1 { font-size:30px; letter-spacing:.12em; margin-top:8px; }
-  #overlay p { font-size:15px; line-height:1.8; color:#b9c6ee; }
-  #overlay h2 { font-size:16px; color:#cfe0ff; letter-spacing:.08em; margin-top:6px; }
+  #overlay, #resultOverlay { position:fixed; inset:0; background:rgba(5,8,18,.9); display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:14px; z-index:20; color:#e6ecff; text-align:center; padding:26px 18px; overflow-y:auto; }
+  #overlay h1, #resultOverlay h1 { font-size:30px; letter-spacing:.12em; margin-top:8px; }
+  #overlay p, #resultOverlay p { font-size:15px; line-height:1.8; color:#b9c6ee; }
+  #overlay h2, #resultOverlay h2 { font-size:16px; color:#cfe0ff; letter-spacing:.08em; margin-top:6px; }
   .selGrid { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; max-width:760px; }
   .selBtn { pointer-events:auto; background:rgba(40,52,96,.55); color:#dfe6ff; border:2px solid rgba(140,160,255,.35);
     border-radius:12px; padding:9px 13px; font-size:14px; font-weight:700; cursor:pointer; text-align:left; line-height:1.45; }
@@ -112,6 +112,7 @@
 <div class="touchBtn" id="dashBtn">ダッシュ</div>
 <div class="touchBtn" id="actionBtn">板</div>
 <div class="touchBtn" id="lockerBtn">ロッカー</div>
+<div id="resultOverlay" style="display:none;justify-content:center"></div>
 <div id="overlay">
   <h1>封印石</h1>
   <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
@@ -1117,6 +1118,24 @@ function killerMesh(type){
       var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.15,0.85,8), hide);
       leg.position.set(dx,0.42,-0.1); grp.add(leg);
     });
+  } else if(type === 'hidden'){
+    // サバイバー視点ではキラー種が分からない影姿にする
+    var shadowMat = new THREE.MeshLambertMaterial({color:0x11131c, emissive:0x05060a, emissiveIntensity:0.7});
+    var bodyH = new THREE.Mesh(new THREE.ConeGeometry(0.72,2.35,12), shadowMat);
+    bodyH.position.y = 1.25; grp.add(bodyH);
+    var headH = new THREE.Mesh(new THREE.SphereGeometry(0.34,12,10), shadowMat);
+    headH.position.y = 2.35; grp.add(headH);
+    [-0.11,0.11].forEach(function(dx){
+      var eyeH = new THREE.Mesh(new THREE.SphereGeometry(0.045,8,8),
+        new THREE.MeshBasicMaterial({color:0xffd98a}));
+      eyeH.position.set(dx,2.38,0.30); grp.add(eyeH);
+    });
+    [-0.55,0.55].forEach(function(dx){
+      var armH = new THREE.Group(); armH.position.set(dx,1.9,0);
+      var armHm = new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.05,1.15,8), shadowMat);
+      armHm.position.y = -0.52; armH.add(armHm); grp.add(armH);
+      if(dx>0) parts.armR = armH; else parts.armL = armH;
+    });
   } else { // wraith
     var robeMat = new THREE.MeshLambertMaterial({color:0xcfd8ff, transparent:true, opacity:0.42,
       emissive:0x5a4ac8, emissiveIntensity:0.5});
@@ -1139,7 +1158,7 @@ function killerMesh(type){
     var glow = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0x8a6cff,transparent:true,opacity:0.4,depthWrite:false}));
     glow.position.y = 1.6; glow.scale.set(4.2,4.2,1); grp.add(glow);
   }
-  var aura = new THREE.PointLight(type==='beast'?0xff5533:(type==='wraith'?0x8a6cff:0x6ea8ff), 9, 10, 1.9);
+  var aura = new THREE.PointLight(type==='beast'?0xff5533:(type==='wraith'?0x8a6cff:(type==='hidden'?0xffd98a:0x6ea8ff)), 9, 10, 1.9);
   aura.position.y = 2.0; grp.add(aura);
   return parts;
 }
@@ -1969,7 +1988,46 @@ function makeSurvivor(name, role, isPlayer, x, z, human){
     ai:{mode:'idle', tx:x, tz:z, thinkT:Math.random()*0.4, stone:null, target:null, fleeT:0, repathT:0}
   };
 }
+function cleanupMatchState(){
+  survivors.forEach(function(s){ if(s.mesh && s.mesh.grp) scene.remove(s.mesh.grp); });
+  if(killer && killer.mesh && killer.mesh.grp) scene.remove(killer.mesh.grp);
+  traps.forEach(function(tr){ scene.remove(tr.mesh); });
+  traps = [];
+  survivors = []; killer = null; player = null; localIsKiller = false;
+  unsealedCount = 0; gateOpen = false;
+  document.getElementById('stoneCount').textContent = '封印石 0 / ' + NEED;
+  stones.forEach(function(st){
+    st.progress = 0; st.done = false;
+    st.monolith.material.emissive.setHex(0x3550c8);
+    st.monolith.material.emissiveIntensity = 0.85;
+    st.crystal.material.emissive.setHex(0x6ea8ff);
+    st.glow.material.color.setHex(0x6ea8ff);
+    st.light.color.setHex(0x6ea8ff);
+    st.light.intensity = 14;
+  });
+  gates.forEach(function(g){
+    g.portalMat.color.setHex(0x223055); g.portalMat.opacity = 0.55;
+    g.glow.material.opacity = 0; g.light.intensity = 0;
+  });
+  hooks.forEach(function(h){ h.occupant = null; });
+  lockers.forEach(function(l){ l.occupant = null; l.doorT = 0; l.doorPivot.rotation.y = 0; });
+  pallets.forEach(function(pal){
+    if(pal.collider){
+      var idx = colliders.indexOf(pal.collider);
+      if(idx >= 0) colliders.splice(idx,1);
+      pal.collider = null;
+    }
+    pal.state = 'up'; pal.animT = 0;
+    pal.upGrp.visible = true; pal.upGrp.rotation.x = 0;
+    pal.downGrp.visible = false; pal.debrisGrp.visible = false;
+  });
+  rebuildGrid();
+  NET.snaps = []; NET.trapSig = null; NET.elapsed = 0;
+  sc.active = false;
+  document.getElementById('skillCheck').style.display = 'none';
+}
 function setupMatch(config){
+  cleanupMatchState();
   var spawns = [[0,28],[-20,24],[20,24],[-36.5,9.5]];
   var killerDef = selectedKiller, killerHuman = null, killerName = null;
   localIsKiller = false;
@@ -1991,18 +2049,23 @@ function setupMatch(config){
     });
     player = null;
     survivors.forEach(function(s){ if(s.isPlayer) player = s; });
-    killerDef = KILLERS.filter(function(kk){ return kk.id===config.killer.killerId; })[0] || KILLERS[0];
+    killerDef = KILLERS.filter(function(kk){ return kk.id===config.killer.killerId; })[0] ||
+      {id:'hidden', name:'？？？', speed:5.3, detect:20, desc:''};
     killerHuman = config.killer.clientId;
     killerName = config.killer.name;
   }
-  var km = killerMesh(killerDef.id);
+  // オンラインで自分がサバイバーのときは、ホストでもキラー種を表示しない。
+  // ゲストにはサーバーから killerId 自体が送られない。
+  var killerHiddenForLocal = !!config && killerHuman !== NET.clientId;
+  var km = killerMesh(killerHiddenForLocal ? 'hidden' : killerDef.id);
   km.grp.position.set(0,0,7); // courtyard
   scene.add(km.grp);
-  var klabel = makeLabel(killerName ? killerName + '（' + killerDef.name + '）' : killerDef.name, '#ff9a9a');
+  var killerDisplayName = killerHiddenForLocal ? '？？？' : killerDef.name;
+  var klabel = makeLabel(killerName ? killerName + '（' + killerDisplayName + '）' : 'キラー（' + killerDisplayName + '）', '#ff9a9a');
   klabel.position.y = 3.3;
   km.grp.add(klabel);
   killer = {
-    type:killerDef.id, def:killerDef, name:killerDef.name,
+    type:killerDef.id, def:killerDef, name:killerDef.name, displayName:killerDisplayName,
     x:0, z:7, yaw:0, pitch:0, r:0.65, mesh:km, moving:false, walkPhase:0,
     mode:'patrol', target:null, lastSeenX:0, lastSeenZ:0, loseT:0,
     patrolX:0, patrolZ:-15.5, waitT:0, investigate:null,
@@ -3048,32 +3111,76 @@ function endMatch(victory, reason){
   sc.active = false;
   document.getElementById('skillCheck').style.display = 'none';
   var rows = survivors.map(function(s){
-    return '<tr><td>' + s.name + '（' + s.role.name + '）</td><td>' + stateLabel(s) + '</td></tr>';
+    return '<tr><td>' + escapeHtml(s.name) + '（' + s.role.name + '）</td><td>' + stateLabel(s) + '</td></tr>';
   }).join('');
   var title = localIsKiller ? (victory ? 'キラーの勝利！' : 'キラーの敗北…')
                             : (victory ? '脱出成功！' : '敗北…');
-  var ov = document.getElementById('overlay');
+  var online = NET.mode==='host' || NET.mode==='guest';
+  var ov = document.getElementById('resultOverlay');
   ov.innerHTML = '<h1>' + title + '</h1>' +
-    '<p>' + reason + '<br>タイム：' + fmtTime(performance.now()-startTime) +
+    '<p>' + escapeHtml(reason) + '<br>タイム：' + fmtTime(performance.now()-startTime) +
     '　封印石：' + unsealedCount + ' / ' + NEED + '　キラー：' + killer.name + '</p>' +
     '<table class="resultTable">' + rows + '</table>' +
-    '<button class="bigBtn" onclick="location.reload()">もう一度</button>';
+    (online
+      ? '<button class="bigBtn" id="returnLobbyBtn">待機画面へ</button>'
+      : '<button class="bigBtn" onclick="location.reload()">もう一度</button>');
   ov.style.display = 'flex';
-  ov.style.justifyContent = 'center';
-  if(NET.mode==='host'){
-    netRelay('all', {kind:'end', elapsed: performance.now()-startTime,
-      unsealed: unsealedCount,
-      states: survivors.map(function(s){ return s.state; })});
+  if(online){
+    document.getElementById('returnLobbyBtn').addEventListener('click', returnToLobby);
   }
+  if(NET.mode==='host'){
+    netSend({type:'matchEnded'});
+    netRelay('all', {kind:'end', elapsed: performance.now()-startTime,
+      unsealed: unsealedCount, killerId:killer.type, killerName:killer.name,
+      states: survivors.map(function(s){ return s.state; }),
+      roleIds: survivors.map(function(s){ return s.role.id; })});
+  }
+}
+function returnToLobby(){
+  if(NET.mode!=='host' && NET.mode!=='guest') return;
+  cleanupMatchState();
+  started = false; ended = false;
+  NET.config = null; NET.inLobby = true;
+  document.getElementById('resultOverlay').style.display = 'none';
+  document.getElementById('overlay').style.display = 'flex';
+  document.getElementById('overlay').style.justifyContent = 'flex-start';
+  document.getElementById('partyHud').style.display = 'none';
+  document.getElementById('crosshair').style.display = 'none';
+  document.getElementById('prompt').style.display = 'none';
+  document.getElementById('progressWrap').style.display = 'none';
+  document.getElementById('staminaWrap').style.display = 'none';
+  document.getElementById('warnVignette').style.opacity = 0;
+  document.getElementById('hurtVignette').style.opacity = 0;
+  document.getElementById('curseVignette').style.opacity = 0;
+  document.getElementById('warnText').style.display = 'none';
+  document.getElementById('lockerView').style.display = 'none';
+  ['unsealBtn','timingBtn','abilityBtn','dashBtn','actionBtn','lockerBtn'].forEach(function(id){
+    document.getElementById(id).style.display = 'none';
+  });
+  document.getElementById('timer').textContent = '00:00';
+  setModeUI(true);
+  syncFactionUI();
+  renderLobby();
+  netStatus('待機画面に戻りました。陣営と役職を選び直せます。');
+  netSend({type:'returnLobby'});
 }
 function beginMatchUI(){
   document.getElementById('overlay').style.display = 'none';
+  document.getElementById('resultOverlay').style.display = 'none';
+  NET.inLobby = false;
+  ended = false;
   started = true; startTime = performance.now();
   pokeCursor();
   lockPointer();
   document.getElementById('crosshair').style.display = 'block';
   if(isTouch){
     joyBase.style.display = 'block';
+    document.getElementById('unsealBtn').textContent = '解く';
+    document.getElementById('timingBtn').textContent = '押す';
+    document.getElementById('abilityBtn').textContent = '能力';
+    document.getElementById('abilityBtn').style.display = 'none';
+    document.getElementById('actionBtn').style.display = 'none';
+    document.getElementById('lockerBtn').style.display = 'none';
     ['unsealBtn','timingBtn','dashBtn'].forEach(function(id){
       document.getElementById(id).style.display = 'flex';
     });
@@ -3095,7 +3202,7 @@ function beginMatchUI(){
   if(localIsKiller)
     toast('あなたはキラー（' + killer.name + '）。全員を吊るそう！攻撃は' + (isTouch?'「攻撃」ボタン':'左クリック/F'));
   else
-    toast('封印石を5個解いて脱出しよう（キラー：' + killer.name + '）');
+    toast('封印石を5個解いて脱出しよう（キラー：' + killer.displayName + '）');
 }
 document.getElementById('startBtn').addEventListener('click', function(){
   NET.mode = 'solo';
@@ -3199,16 +3306,13 @@ function setModeUI(online){
 }
 function updateSelectVisibility(online){
   var showRole = !online || NET.faction==='survivor';
-  var showKiller = !online || NET.faction==='killer' ||
-    (NET.inLobby && NET.room && NET.room.hostId===NET.clientId &&
-     !NET.room.members.some(function(m){ return m.faction==='killer'; }));
+  var showKiller = !online || NET.faction==='killer';
   document.getElementById('roleHead').style.display = showRole ? '' : 'none';
   document.getElementById('roleGrid').style.display = showRole ? '' : 'none';
   document.getElementById('killerHead').style.display = showKiller ? '' : 'none';
   document.getElementById('killerGrid').style.display = showKiller ? '' : 'none';
   document.getElementById('roleHead').textContent = online ? 'サバイバーの役' : 'あなたの役を選ぶ';
-  document.getElementById('killerHead').textContent =
-    (online && NET.faction!=='killer') ? 'CPUキラーを選ぶ（ホスト）' : 'キラーを選ぶ';
+  document.getElementById('killerHead').textContent = 'キラーを選ぶ';
 }
 document.getElementById('modeSoloBtn').addEventListener('click', function(){ setModeUI(false); });
 document.getElementById('modeOnlineBtn').addEventListener('click', function(){ setModeUI(true); });
@@ -3271,18 +3375,18 @@ function onNetMessage(msg){
     netStatus(msg.message);
   } else if(msg.type==='room'){
     NET.room = msg;
-    NET.inLobby = true;
     NET.mode = msg.hostId===NET.clientId ? 'host' : 'guest';
     var me = msg.members.filter(function(m){ return m.id===NET.clientId; })[0];
     if(me && me.faction !== NET.faction){ NET.faction = me.faction; syncFactionUI(); }
-    if(!started){ setModeUI(true); renderLobby(); netStatus(''); }
+    if(me && !started) NET.inLobby = !!me.inLobby;
+    if(!started && NET.inLobby){ setModeUI(true); renderLobby(); }
   } else if(msg.type==='start'){
     setupMatch(msg.config);
     beginMatchUI();
   } else if(msg.type==='peerLeft'){
     onPeerLeft(msg.clientId);
   } else if(msg.type==='roomClosed'){
-    if(started && !ended) showNetDisconnect(msg.message);
+    if(started && !NET.inLobby) showNetDisconnect(msg.message);
     else { NET.inLobby = false; NET.room = null; setModeUI(true); netStatus(msg.message); }
   } else if(msg.type==='relay'){
     onRelay(msg.from, msg.data);
@@ -3296,25 +3400,35 @@ function renderLobby(){
   var survivorMembers = room.members.filter(function(m){ return m.faction==='survivor'; });
   var rows = '';
   function tag(m){ return m.id===NET.clientId ? ' <span class="meTag">（あなた）</span>' : ''; }
+  function waitTag(m){ return m.inLobby ? '' : ' <span class="cpu">（結果画面）</span>'; }
   if(killerMember){
     var kd = KILLERS.filter(function(k){ return k.id===killerMember.killerId; })[0];
+    // サバイバーにはキラー種を見せない。自分の選択だけは見える。
+    var killerLabel = (NET.faction==='survivor' && killerMember.id!==NET.clientId)
+      ? '？？？' : (kd ? kd.name : '？？？');
     rows += '<div class="lobbyRow"><span class="killerTag">キラー</span> ' +
-      escapeHtml(killerMember.name) + '（' + (kd?kd.name:'') + '）' + tag(killerMember) + '</div>';
+      escapeHtml(killerMember.name) + '（' + killerLabel + '）' + tag(killerMember) + waitTag(killerMember) + '</div>';
   } else {
-    rows += '<div class="lobbyRow"><span class="killerTag">キラー</span> <span class="cpu">CPU（' +
-      selectedKiller.name + '）</span></div>';
+    rows += '<div class="lobbyRow"><span class="killerTag">キラー</span> <span class="cpu">CPU（？？？）</span></div>';
   }
   survivorMembers.forEach(function(m){
     var rd = roleById(m.roleId);
     rows += '<div class="lobbyRow">サバイバー ' + escapeHtml(m.name) +
-      '（' + rd.name + '）' + tag(m) + '</div>';
+      '（' + rd.name + '）' + tag(m) + waitTag(m) + '</div>';
   });
   for(var i=survivorMembers.length;i<4;i++)
     rows += '<div class="lobbyRow"><span class="cpu">サバイバー CPU</span></div>';
   document.getElementById('lobbyList').innerHTML = rows;
   var isHost = room.hostId===NET.clientId;
-  document.getElementById('netStartBtn').style.display = isHost ? '' : 'none';
-  document.getElementById('lobbyWait').style.display = isHost ? 'none' : '';
+  var startBtn = document.getElementById('netStartBtn');
+  startBtn.style.display = isHost ? '' : 'none';
+  startBtn.disabled = !room.allInLobby;
+  startBtn.textContent = room.allInLobby
+    ? '試合開始（空き枠はCPU）' : '全員が待機画面に戻るのを待っています…';
+  var waitEl = document.getElementById('lobbyWait');
+  waitEl.style.display = isHost ? 'none' : '';
+  waitEl.textContent = room.allInLobby
+    ? 'ホストの開始を待っています…' : '全員が待機画面に戻るのを待っています…';
   updateSelectVisibility(true);
 }
 function escapeHtml(s){
@@ -3323,46 +3437,18 @@ function escapeHtml(s){
   });
 }
 document.getElementById('netStartBtn').addEventListener('click', function(){
-  if(!NET.room || NET.room.hostId!==NET.clientId) return;
-  var config = buildStartConfig();
-  netSend({type:'start', config:config});
-  setupMatch(config);
-  beginMatchUI();
+  if(!NET.room || NET.room.hostId!==NET.clientId || !NET.room.allInLobby) return;
+  netSend({type:'start'});
 });
-function buildStartConfig(){
-  var members = NET.room.members;
-  var killerMember = members.filter(function(m){ return m.faction==='killer'; })[0];
-  var survivorMembers = members.filter(function(m){ return m.faction==='survivor'; });
-  var usedRoles = survivorMembers.map(function(m){ return m.roleId; });
-  var cpuRoles = ROLES.filter(function(r){ return usedRoles.indexOf(r.id)<0; });
-  for(var i=cpuRoles.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=cpuRoles[i]; cpuRoles[i]=cpuRoles[j]; cpuRoles[j]=t; }
-  var names = CPU_NAMES.slice();
-  for(var i2=names.length-1;i2>0;i2--){ var j2=Math.floor(Math.random()*(i2+1)); var t2=names[i2]; names[i2]=names[j2]; names[j2]=t2; }
-  var surv = survivorMembers.map(function(m){
-    return {clientId:m.id, name:m.name, roleId:m.roleId};
-  });
-  var ci = 0;
-  while(surv.length < 4){
-    surv.push({clientId:null, name:names[ci], roleId:cpuRoles[ci % cpuRoles.length].id});
-    ci++;
-  }
-  return {
-    survivors: surv,
-    killer: killerMember
-      ? {clientId:killerMember.id, name:killerMember.name, killerId:killerMember.killerId}
-      : {clientId:null, name:null, killerId:selectedKiller.id}
-  };
-}
 function showNetDisconnect(message){
   ended = true;
   fallbackLook = false;
   setCursorVisible(true);
   if(document.pointerLockElement) document.exitPointerLock();
-  var ov = document.getElementById('overlay');
+  var ov = document.getElementById('resultOverlay');
   ov.innerHTML = '<h1>接続が切れました</h1><p>' + escapeHtml(message) + '</p>' +
     '<button class="bigBtn" onclick="location.reload()">タイトルへ戻る</button>';
   ov.style.display = 'flex';
-  ov.style.justifyContent = 'center';
 }
 function onPeerLeft(clientId){
   if(NET.mode!=='host' || !started || ended) return;
@@ -3741,7 +3827,12 @@ function applySnapshots(now){
 }
 function applyEnd(data){
   if(ended) return;
-  survivors.forEach(function(s, i){ if(data.states[i]) s.state = data.states[i]; });
+  survivors.forEach(function(s, i){
+    if(data.states[i]) s.state = data.states[i];
+    if(data.roleIds && data.roleIds[i]) s.role = roleById(data.roleIds[i]);
+  });
+  if(data.killerName) killer.name = data.killerName;
+  if(data.killerId) killer.type = data.killerId;
   unsealedCount = data.unsealed;
   startTime = performance.now() - data.elapsed;
   var victory, reason;
