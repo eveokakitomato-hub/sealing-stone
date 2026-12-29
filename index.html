@@ -4173,6 +4173,19 @@ function isPointVisible(vp, tx, tz){
   }
   return losClearVision(vp.ox, vp.oz, tx, tz);
 }
+// 視界の扇形（角度範囲＋半径）に入っているか。壁などの遮蔽は無視する。
+// radius はオブジェクトの大きさで、一部でも扇形に入れば入っているとみなす。
+function isInViewCone(vp, tx, tz, radius){
+  if(!vp) return false;
+  radius = radius || 0;
+  var dx = tx-vp.ox, dz = tz-vp.oz;
+  var d = Math.hypot(dx,dz);
+  if(d > vp.R + radius) return false;
+  if(d <= radius) return true;
+  var a = Math.atan2(dx, dz);
+  var slack = Math.asin(Math.min(1, radius/d));
+  return Math.abs(angDiff(a, vp.yaw)) <= vp.cone/2 + slack;
+}
 function visibilityPolygon(vp){
   var boxes = visionBlockers(vp.ox, vp.oz, vp.R);
   var angles = [];
@@ -4570,6 +4583,26 @@ function patternFor(ctx, tex, tilePx){
   }
   return patternCache[key];
 }
+// 窓（乗り越え可能）: ガラス色の帯。
+// brightOnly のときは視界扇形内の窓だけを描く（暗幕の上に明るく再描画用）。
+function drawWindows(ctx, scale, toScreen, viewL, viewR, viewT, viewB, vp, brightOnly){
+  windows.forEach(function(win){
+    if(win.x < viewL || win.x > viewR || win.z < viewT || win.z > viewB) return;
+    if(brightOnly && !isInViewCone(vp, win.x, win.z, 0.85)) return;
+    var p = toScreen(win.x, win.z);
+    ctx.save();
+    ctx.translate(p[0], p[1]);
+    if(win.axis === 'z') ctx.rotate(Math.PI/2);
+    ctx.fillStyle = 'rgba(120,180,235,.55)';
+    ctx.fillRect(-0.85*scale, -0.30*scale, 1.7*scale, 0.60*scale);
+    ctx.strokeStyle = '#654a2c'; ctx.lineWidth = Math.max(2, scale*0.07);
+    ctx.strokeRect(-0.85*scale, -0.30*scale, 1.7*scale, 0.60*scale);
+    ctx.beginPath();
+    ctx.moveTo(0, -0.30*scale); ctx.lineTo(0, 0.30*scale);
+    ctx.stroke();
+    ctx.restore();
+  });
+}
 function drawWorld(ctx, w, h, t, camX, camZ, scale, vp){
   var toScreen = function(x, z){
     return [(x-camX)*scale + w/2, (z-camZ)*scale + h/2];
@@ -4658,22 +4691,7 @@ function drawWorld(ctx, w, h, t, camX, camZ, scale, vp){
     }
     ctx.restore();
   });
-  // 窓（乗り越え可能）: ガラス色の帯
-  windows.forEach(function(win){
-    if(win.x < viewL || win.x > viewR || win.z < viewT || win.z > viewB) return;
-    var p = toScreen(win.x, win.z);
-    ctx.save();
-    ctx.translate(p[0], p[1]);
-    if(win.axis === 'z') ctx.rotate(Math.PI/2);
-    ctx.fillStyle = 'rgba(120,180,235,.55)';
-    ctx.fillRect(-0.85*scale, -0.30*scale, 1.7*scale, 0.60*scale);
-    ctx.strokeStyle = '#654a2c'; ctx.lineWidth = Math.max(2, scale*0.07);
-    ctx.strokeRect(-0.85*scale, -0.30*scale, 1.7*scale, 0.60*scale);
-    ctx.beginPath();
-    ctx.moveTo(0, -0.30*scale); ctx.lineTo(0, 0.30*scale);
-    ctx.stroke();
-    ctx.restore();
-  });
+  drawWindows(ctx, scale, toScreen, viewL, viewR, viewT, viewB, null, false);
   drawGatesHooksStones(ctx, t, scale, toScreen, viewL, viewR, viewT, viewB);
   drawLockersPalletsTraps(ctx, t, scale, toScreen, viewL, viewR, viewT, viewB);
   // 夜の青み
@@ -4681,14 +4699,22 @@ function drawWorld(ctx, w, h, t, camX, camZ, scale, vp){
   ctx.fillRect(0,0,w,h);
   // 影（半透明の暗幕）。オブジェクトは影の中でも薄く見える
   if(vp) drawDarkness(ctx, w, h, vp, toScreen);
+  // 封印石・板・窓は視界扇形内なら、壁の向こうで影に入っていても
+  // 影がかからず明るく見える（暗幕の上に再描画。扇形・半径の外は薄暗いまま）
+  if(vp){
+    drawWindows(ctx, scale, toScreen, viewL, viewR, viewT, viewB, vp, true);
+    drawGatesHooksStones(ctx, t, scale, toScreen, viewL, viewR, viewT, viewB, vp, true);
+    drawLockersPalletsTraps(ctx, t, scale, toScreen, viewL, viewR, viewT, viewB, vp, true);
+  }
   // キャラクターは暗幕の上に、視界内かつ遮蔽されていない者だけ描く
   // （影の中のキラー/サバイバーは半透明でも一切見えない）
   var labels = [];
   drawCharacters(ctx, t, scale, toScreen, vp, labels);
   labels.forEach(function(L){ drawLabel(ctx, L[0], L[1], L[2], L[3], scale); });
 }
-function drawGatesHooksStones(ctx, t, scale, toScreen, viewL, viewR, viewT, viewB){
+function drawGatesHooksStones(ctx, t, scale, toScreen, viewL, viewR, viewT, viewB, vp, brightOnly){
   gates.forEach(function(g){
+    if(brightOnly) return;
     if(g.x < viewL-4 || g.x > viewR+4 || g.z < viewT-4 || g.z > viewB+4) return;
     var p = toScreen(g.x, g.z);
     ctx.save();
@@ -4719,6 +4745,7 @@ function drawGatesHooksStones(ctx, t, scale, toScreen, viewL, viewR, viewT, view
     ctx.restore();
   });
   hooks.forEach(function(hk){
+    if(brightOnly) return;
     if(hk.x < viewL || hk.x > viewR || hk.z < viewT || hk.z > viewB) return;
     var p = toScreen(hk.x, hk.z);
     ctx.save();
@@ -4744,6 +4771,7 @@ function drawGatesHooksStones(ctx, t, scale, toScreen, viewL, viewR, viewT, view
     ctx.restore();
   });
   stones.forEach(function(st, idx){
+    if(brightOnly && !isInViewCone(vp, st.x, st.z, 1.7)) return;
     if(st.x < viewL-3 || st.x > viewR+3 || st.z < viewT-3 || st.z > viewB+3) return;
     var p = toScreen(st.x, st.z);
     ctx.save();
@@ -4806,8 +4834,9 @@ function drawGatesHooksStones(ctx, t, scale, toScreen, viewL, viewR, viewT, view
     ctx.restore();
   });
 }
-function drawLockersPalletsTraps(ctx, t, scale, toScreen, viewL, viewR, viewT, viewB){
+function drawLockersPalletsTraps(ctx, t, scale, toScreen, viewL, viewR, viewT, viewB, vp, brightOnly){
   lockers.forEach(function(l){
+    if(brightOnly) return;
     if(l.x < viewL || l.x > viewR || l.z < viewT || l.z > viewB) return;
     var p = toScreen(l.x, l.z);
     ctx.save();
@@ -4837,6 +4866,7 @@ function drawLockersPalletsTraps(ctx, t, scale, toScreen, viewL, viewR, viewT, v
     ctx.restore();
   });
   pallets.forEach(function(pal, idx){
+    if(brightOnly && !isInViewCone(vp, pal.x, pal.z, 1.6)) return;
     if(pal.x < viewL-3 || pal.x > viewR+3 || pal.z < viewT-3 || pal.z > viewB+3) return;
     var p = toScreen(pal.x, pal.z);
     ctx.save();
@@ -4892,6 +4922,7 @@ function drawLockersPalletsTraps(ctx, t, scale, toScreen, viewL, viewR, viewT, v
     ctx.restore();
   });
   traps.forEach(function(tr){
+    if(brightOnly) return;
     if(tr.x < viewL || tr.x > viewR || tr.z < viewT || tr.z > viewB) return;
     var p = toScreen(tr.x, tr.z);
     ctx.save();
@@ -5618,7 +5649,7 @@ window.__game2d = {
   get gateOpen(){ return gateOpen; },
   staticBoxes: STATIC_BOXES, floors: FLOORS, roomSigns: ROOM_SIGNS,
   colliders: colliders, pallets: pallets, lockers: lockers, windows: windows,
-  isPointVisible: isPointVisible, viewParams: viewParams,
+  isPointVisible: isPointVisible, viewParams: viewParams, isInViewCone: isInViewCone, drawWorld: drawWorld,
   visibilityPolygon: visibilityPolygon, losClearVision: losClearVision,
   moveVector: moveVector, updateLobby3D: updateLobby3D,
   drawLobby2D: drawLobby2D, render2D: render2D, aim: aim,
