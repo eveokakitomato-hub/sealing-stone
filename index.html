@@ -6194,6 +6194,7 @@ function updateFacing(){
 // 表示内容（仮決め）:
 //  サバイバー: 自分、発見した封印石、脱出ゲート。味方・キラーの位置は表示しない。
 //  キラー: 自分、発見した封印石、脱出ゲート、処刑台。サバイバーの位置は表示しない。
+//  例外: 吊られているサバイバーの位置だけは両陣営とも表示する（赤い点滅＋！）。
 //  封印石は自分が発見したものだけ表示する（発見判定は updateStoneDiscovery）。
 var bigMapOpen = false;
 var discoveredStones = {}; // index -> true（自分の発見状態。オンラインでも共有しない）
@@ -6224,8 +6225,8 @@ function setBigMap(open){
   if(el) el.style.display = bigMapOpen ? 'flex' : 'none';
   var side = document.getElementById('bigMapLegendSide');
   if(side) side.textContent = localIsKiller
-    ? '赤丸＝処刑台（サバイバーの位置は表示されません）'
-    : '味方・キラーの位置は表示されません';
+    ? '赤丸＝処刑台　！＝吊られているサバイバー（他のサバイバーの位置は表示されません）'
+    : '！＝吊られている味方（他の味方・キラーの位置は表示されません）';
 }
 function toggleBigMap(){
   if(!started || ended) return;
@@ -6365,6 +6366,30 @@ function drawMapCanvas(cv, big, t){
       }
     }
     ctx.restore();
+  });
+  // 吊られているサバイバーの位置（キラー・サバイバー両陣営に表示）
+  survivors.forEach(function(s){
+    if(s === player) return;
+    if(s.state !== 'captured') return;
+    var px = X(s.x), py = Y(s.z);
+    ctx.strokeStyle = 'rgba(255,70,70,' + (0.6 + Math.sin(t*6)*0.4) + ')';
+    ctx.lineWidth = big ? 2.6 : 2;
+    ctx.beginPath(); ctx.arc(px, py, mr*1.7, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(px, py, mr*0.82, 0, Math.PI*2);
+    ctx.fillStyle = hexCss(s.role.color); ctx.fill();
+    ctx.strokeStyle = '#ff5c5c';
+    ctx.lineWidth = big ? 2 : 1.5; ctx.stroke();
+    ctx.font = 'bold ' + (big ? 15 : 11) + 'px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(6,8,16,.9)';
+    ctx.strokeText('！', px, py - mr*1.5);
+    ctx.fillStyle = '#ff6b6b'; ctx.fillText('！', px, py - mr*1.5);
+    if(big){
+      ctx.font = 'bold 12px "Hiragino Sans","Noto Sans JP",sans-serif';
+      ctx.textBaseline = 'top';
+      ctx.strokeText(s.name, px, py + mr*1.9);
+      ctx.fillStyle = '#ffb3b3'; ctx.fillText(s.name, px, py + mr*1.9);
+    }
   });
   // 自分（向きの扇形つき）
   if(player){
