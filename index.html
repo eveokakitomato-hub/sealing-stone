@@ -6423,6 +6423,44 @@ function drawMaps(t){
   drawMapCanvas(document.getElementById('minimap'), false, t);
   if(bigMapOpen) drawMapCanvas(document.getElementById('bigMap'), true, t);
 }
+// 吊られているサバイバーの方向を画面端に矢印で示す（キラー・サバイバー両陣営）
+// 解除中封印石の表示（青矢印＋紫の菱形）と区別するため、赤矢印＋！にする
+function drawHookedIndicators(ctx, w, h, t){
+  if(!started || ended || !player) return;
+  var cx = w/2, cy = h/2;
+  var radius = Math.min(w, h)/2 - 54;
+  if(radius < 60) radius = 60;
+  survivors.forEach(function(s){
+    if(s === player || s.state !== 'captured') return;
+    var dx = s.x - player.x, dz = s.z - player.z;
+    var d = Math.hypot(dx, dz);
+    if(d < 0.5) return;
+    var ux = dx/d, uy = dz/d;
+    var px = cx + ux*radius, py = cy + uy*radius;
+    var ang = Math.atan2(uy, ux);
+    var pulse = 0.72 + Math.sin(t*6)*0.28;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(ang);
+    ctx.globalAlpha = pulse;
+    ctx.beginPath();
+    ctx.moveTo(20, 0); ctx.lineTo(2, -11); ctx.lineTo(6, 0); ctx.lineTo(2, 11);
+    ctx.closePath();
+    ctx.fillStyle = '#ff5c5c';
+    ctx.shadowColor = '#ff5c5c'; ctx.shadowBlur = 12;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(6,8,16,.85)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.rotate(-ang);
+    ctx.font = 'bold 20px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(6,8,16,.9)';
+    ctx.strokeText('！', -14, 0);
+    ctx.fillStyle = '#ff6b6b';
+    ctx.fillText('！', -14, 0);
+    ctx.restore();
+  });
+}
 // キラー向け: 解除作業中の封印石の方向だけを画面端に矢印で示す（距離・正確な位置は出さない）
 function drawUnsealIndicators(ctx, w, h, t){
   if(!localIsKiller || !started || ended || !player) return;
@@ -6531,6 +6569,7 @@ function render2D(t, dt){
   updateStoneDiscovery(vp);
   drawMaps(t);
   drawUnsealIndicators(ctx, w, h, t);
+  drawHookedIndicators(ctx, w, h, t);
   // カーソル位置の照準リング（PC）
   if(!isTouch && !ended){
     ctx.strokeStyle = 'rgba(255,255,255,.55)';
@@ -6975,7 +7014,7 @@ window.__game2d = {
   get localIsKiller(){ return localIsKiller; },
   NET: NET, beginMatchUI: beginMatchUI, updateHud: updateHud, updateMapVisibility: updateMapVisibility,
   get unsealActiveAt(){ return unsealActiveAt; }, drawUnsealIndicators: drawUnsealIndicators,
-  stonePctVisible: stonePctVisible
+  stonePctVisible: stonePctVisible, drawHookedIndicators: drawHookedIndicators
 };
 animate();
 })();
