@@ -4692,7 +4692,7 @@ function drawWorld(ctx, w, h, t, camX, camZ, scale, vp){
   ctx.fillRect(0,0,w,h);
   // 影（半透明の暗幕）。オブジェクトは影の中でも薄く見える
   if(vp) drawDarkness(ctx, w, h, vp, toScreen);
-  // 封印石・板・窓は視界扇形内なら、壁の向こうで影に入っていても
+  // 封印石・板・窓・処刑台は視界扇形内なら、壁の向こうで影に入っていても
   // 影がかからず明るく見える（暗幕の上に再描画。扇形・半径の外は薄暗いまま）
   if(vp){
     drawWindows(ctx, scale, toScreen, viewL, viewR, viewT, viewB, vp, true);
@@ -4738,29 +4738,74 @@ function drawGatesHooksStones(ctx, t, scale, toScreen, viewL, viewR, viewT, view
     ctx.restore();
   });
   hooks.forEach(function(hk){
-    if(brightOnly) return;
-    if(hk.x < viewL || hk.x > viewR || hk.z < viewT || hk.z > viewB) return;
+    // 処刑台も封印石・板・窓と同じく、視界扇形内なら影がかからない
+    if(brightOnly && !isInViewCone(vp, hk.x, hk.z, 1.6)) return;
+    if(hk.x < viewL-3 || hk.x > viewR+3 || hk.z < viewT-3 || hk.z > viewB+3) return;
     var p = toScreen(hk.x, hk.z);
     ctx.save();
     ctx.translate(p[0], p[1]);
-    if(hk.occupant){
-      var glow2 = ctx.createRadialGradient(0,0,0,0,0,2.2*scale);
-      glow2.addColorStop(0, 'rgba(255,80,80,.5)');
-      glow2.addColorStop(1, 'rgba(255,80,80,0)');
-      ctx.fillStyle = glow2;
-      ctx.fillRect(-2.2*scale, -2.2*scale, 4.4*scale, 4.4*scale);
+    var occ = !!hk.occupant;
+    var pulse = occ ? 0.5 + Math.sin(t*5)*0.25 : 0.3;
+    // 使用中は赤い光
+    var glow2 = ctx.createRadialGradient(0,0,0,0,0,2.4*scale);
+    glow2.addColorStop(0, 'rgba(255,60,60,' + (occ ? pulse : 0.16) + ')');
+    glow2.addColorStop(1, 'rgba(255,60,60,0)');
+    ctx.fillStyle = glow2;
+    ctx.fillRect(-2.4*scale, -2.4*scale, 4.8*scale, 4.8*scale);
+    // 地面の警告サークル（赤い破線リング）
+    ctx.fillStyle = 'rgba(60,10,14,.55)';
+    ctx.beginPath(); ctx.ellipse(0, 0.55*scale, 1.25*scale, 0.62*scale, 0, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = occ ? '#ff4040' : 'rgba(255,90,70,.85)';
+    ctx.lineWidth = Math.max(2.4, scale*0.09);
+    ctx.setLineDash([scale*0.32, scale*0.2]);
+    ctx.beginPath(); ctx.ellipse(0, 0.55*scale, 1.25*scale, 0.62*scale, 0, 0, Math.PI*2); ctx.stroke();
+    ctx.setLineDash([]);
+    // 土台（警告ストライプ付き）
+    ctx.fillStyle = '#3a2c22';
+    roundRectPath(ctx, -0.95*scale, 0.18*scale, 1.9*scale, 0.55*scale, 0.1*scale);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(10,8,6,.9)'; ctx.lineWidth = Math.max(1.8, scale*0.06); ctx.stroke();
+    ctx.save();
+    roundRectPath(ctx, -0.95*scale, 0.18*scale, 1.9*scale, 0.55*scale, 0.1*scale);
+    ctx.clip();
+    ctx.fillStyle = occ ? '#ff4040' : '#e8b13a';
+    for(var si=-3;si<4;si++){
+      ctx.save();
+      ctx.translate(si*0.42*scale, 0.45*scale);
+      ctx.rotate(0.6);
+      ctx.fillRect(-0.1*scale, -0.5*scale, 0.2*scale, 1.0*scale);
+      ctx.restore();
     }
-    ctx.fillStyle = 'rgba(0,0,0,.35)';
-    ctx.beginPath(); ctx.ellipse(0, 0.1*scale, 0.85*scale, 0.3*scale, 0, 0, Math.PI*2); ctx.fill();
-    ctx.fillStyle = '#2a3049';
-    ctx.beginPath(); ctx.arc(0, 0, 0.42*scale, 0, Math.PI*2); ctx.fill();
-    ctx.strokeStyle = 'rgba(10,12,20,.85)'; ctx.lineWidth = Math.max(1.6, scale*0.05); ctx.stroke();
-    // フックのアームと鉤
-    ctx.strokeStyle = '#454e6e'; ctx.lineWidth = Math.max(2.4, scale*0.13); ctx.lineCap='round';
-    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(0, 1.15*scale); ctx.stroke();
-    ctx.strokeStyle = hk.occupant ? '#ff6b6b' : '#b8c2e0';
-    ctx.lineWidth = Math.max(2.2, scale*0.10);
-    ctx.beginPath(); ctx.arc(0.22*scale, 1.3*scale, 0.3*scale, Math.PI*0.9, Math.PI*2.15); ctx.stroke();
+    ctx.restore();
+    // 支柱（絞首台の柱）
+    ctx.fillStyle = '#5a4030';
+    ctx.fillRect(-0.16*scale, -2.1*scale, 0.32*scale, 2.35*scale);
+    ctx.strokeStyle = 'rgba(16,10,6,.9)'; ctx.lineWidth = Math.max(1.8, scale*0.055);
+    ctx.strokeRect(-0.16*scale, -2.1*scale, 0.32*scale, 2.35*scale);
+    // 支柱の斜め補強
+    ctx.strokeStyle = '#4a3428'; ctx.lineWidth = Math.max(2.4, scale*0.11); ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(0, -0.7*scale); ctx.lineTo(-0.75*scale, 0.25*scale); ctx.stroke();
+    // 横梁
+    ctx.fillStyle = '#5a4030';
+    ctx.fillRect(-0.35*scale, -2.35*scale, 1.55*scale, 0.3*scale);
+    ctx.strokeStyle = 'rgba(16,10,6,.9)'; ctx.lineWidth = Math.max(1.8, scale*0.055);
+    ctx.strokeRect(-0.35*scale, -2.35*scale, 1.55*scale, 0.3*scale);
+    // ロープと大きなフック
+    ctx.strokeStyle = '#c9b18a'; ctx.lineWidth = Math.max(2, scale*0.07);
+    ctx.beginPath(); ctx.moveTo(0.95*scale, -2.05*scale); ctx.lineTo(0.95*scale, -1.35*scale); ctx.stroke();
+    ctx.strokeStyle = occ ? '#ff5252' : '#d7deef';
+    ctx.lineWidth = Math.max(3, scale*0.14); ctx.lineCap='round';
+    ctx.shadowColor = occ ? 'rgba(255,60,60,.9)' : 'rgba(180,195,230,.6)';
+    ctx.shadowBlur = scale*0.22;
+    ctx.beginPath();
+    ctx.arc(0.72*scale, -1.05*scale, 0.34*scale, -Math.PI*0.45, Math.PI*1.15);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    // フック先端
+    ctx.fillStyle = occ ? '#ff5252' : '#d7deef';
+    ctx.beginPath();
+    ctx.arc(0.72*scale + Math.cos(Math.PI*1.15)*0.34*scale, -1.05*scale + Math.sin(Math.PI*1.15)*0.34*scale, Math.max(2, scale*0.08), 0, Math.PI*2);
+    ctx.fill();
     ctx.restore();
   });
   stones.forEach(function(st, idx){
