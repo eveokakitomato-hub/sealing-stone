@@ -111,6 +111,70 @@
   #overlay.waiting3d #netBackBtn { position:absolute; left:18px; bottom:136px; }
   #overlay.waiting3d #lobbyWait { position:absolute; left:50%; bottom:140px; transform:translateX(-50%);
     white-space:nowrap; text-shadow:0 1px 6px #000; }
+
+  /* ホーム画面 */
+  #overlay.homeMode { background:linear-gradient(180deg, rgba(5,8,18,.25), rgba(5,8,18,.55) 55%, rgba(5,8,18,.88)); }
+  #overlay.screen-character h1, #overlay.screen-ability h1, #overlay.screen-friend h1,
+  #overlay.screen-character #versionTag, #overlay.screen-ability #versionTag, #overlay.screen-friend #versionTag { display:none; }
+  .screenPanel { display:none; flex-direction:column; align-items:center; gap:14px; width:100%; }
+  #overlay.screen-home #homePanel, #overlay.screen-play #playPanel,
+  #overlay.screen-character #characterPanel, #overlay.screen-ability #abilityPanel,
+  #overlay.screen-friend #friendPanel { display:flex; }
+  #homePanel { margin-top:2vh; }
+  #homeTitle { font-size:clamp(40px,9vw,68px); letter-spacing:.22em; font-weight:900; color:#f2f5ff;
+    text-shadow:0 0 26px rgba(110,168,255,.75), 0 4px 14px rgba(0,0,0,.8); }
+  #homeSub { color:#cfe0ff; font-size:15px; letter-spacing:.3em; text-shadow:0 2px 8px #000; }
+  #homePlayerChip { background:rgba(10,14,30,.7); border:1px solid rgba(255,217,138,.5); color:#ffe9bb;
+    border-radius:999px; padding:7px 20px; font-size:14px; font-weight:700; }
+  .homeMenu { display:flex; flex-direction:column; gap:12px; width:min(360px,86vw); margin-top:10px; }
+  .homeMenuBtn { pointer-events:auto; display:flex; align-items:center; gap:16px; text-align:left;
+    background:linear-gradient(135deg, rgba(40,52,96,.88), rgba(24,30,58,.88));
+    border:2px solid rgba(140,160,255,.45); border-radius:16px; padding:16px 22px; cursor:pointer;
+    color:#eef2ff; font-size:22px; font-weight:800; letter-spacing:.14em;
+    box-shadow:0 8px 22px rgba(0,0,0,.45); transition:transform .12s, border-color .12s, background .12s; }
+  .homeMenuBtn small { display:block; font-size:12px; font-weight:400; letter-spacing:.05em; color:#a9b8e4; margin-top:2px; }
+  .homeMenuBtn .menuIcon { font-size:28px; width:40px; text-align:center; }
+  .homeMenuBtn:hover, .homeMenuBtn:active { transform:translateY(-2px) scale(1.02); border-color:#ffd98a; }
+  .homeMenuBtn.primary { background:linear-gradient(135deg,#4a6cf7,#8a5cf6); border-color:rgba(255,217,138,.8); font-size:26px; padding:20px 22px; }
+  .homeMenuBtn.primary small { color:#e6dcff; }
+  .backBtn { pointer-events:auto; align-self:flex-start; background:rgba(10,14,30,.75); color:#dfe6ff;
+    border:1px solid rgba(140,160,255,.5); border-radius:10px; padding:9px 18px; font-size:15px; font-weight:700; cursor:pointer; }
+  .panelTitle { font-size:28px; letter-spacing:.18em; font-weight:900; color:#f2f5ff; text-shadow:0 2px 12px rgba(0,0,0,.8); }
+  .charDetail { display:flex; gap:20px; align-items:center; background:rgba(10,14,30,.78);
+    border:1px solid rgba(140,160,255,.4); border-radius:18px; padding:16px 24px; max-width:min(680px,94vw); text-align:left; }
+  .charDetail canvas { flex:0 0 auto; }
+  .charDetail h3 { font-size:26px; letter-spacing:.1em; }
+  .charDetail .charKind { font-size:12px; font-weight:800; letter-spacing:.2em; }
+  .charDetail p { font-size:14px; }
+  .favBtn { pointer-events:auto; margin-top:10px; background:linear-gradient(135deg,#c89a3a,#8a6a1e); color:#fff;
+    border:none; border-radius:10px; padding:10px 22px; font-size:15px; font-weight:800; cursor:pointer; }
+  .favBtn:disabled { background:rgba(90,100,130,.6); cursor:default; }
+  .charGrid { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; max-width:820px; }
+  .charCard { pointer-events:auto; width:104px; background:rgba(16,22,44,.82); border:2px solid rgba(140,160,255,.35);
+    border-radius:14px; padding:8px 4px 6px; cursor:pointer; color:#eef2ff; font-size:14px; font-weight:800; position:relative; }
+  .charCard.sel { border-color:#ffd98a; background:rgba(96,76,40,.75); transform:translateY(-3px); }
+  .charCard .favMark { position:absolute; top:4px; right:8px; color:#ffd98a; font-size:16px; }
+  .abilityList { display:flex; flex-direction:column; gap:10px; width:min(720px,94vw); }
+  .abilityRow { display:flex; gap:14px; align-items:center; text-align:left; background:rgba(10,14,30,.78);
+    border:1px solid rgba(140,160,255,.35); border-radius:14px; padding:10px 16px; }
+  .abilityRow canvas { flex:0 0 auto; }
+  .abilityRow h3 { font-size:17px; }
+  .abilityRow h3 .abName { color:#ffd98a; }
+  .abilityRow p { font-size:13.5px; }
+  .cdTag { display:inline-block; background:rgba(138,92,246,.35); border:1px solid rgba(190,160,255,.6);
+    color:#e2d4ff; border-radius:999px; padding:1px 10px; font-size:12px; font-weight:700; margin-left:8px; }
+  .friendBox { background:rgba(10,14,30,.78); border:1px solid rgba(140,160,255,.4); border-radius:16px;
+    padding:18px 22px; width:min(560px,94vw); text-align:left; display:flex; flex-direction:column; gap:12px; }
+  .friendBox h3 { font-size:17px; letter-spacing:.08em; }
+  .friendRow { display:flex; justify-content:space-between; align-items:center; gap:10px;
+    border-bottom:1px solid rgba(140,160,255,.2); padding:7px 2px; font-size:15px; color:#dfe6ff; }
+  .friendRow small { color:#8fa3d8; }
+  @media (max-width:640px){
+    .charDetail { flex-direction:column; text-align:center; gap:6px; padding:12px 16px; }
+    .charCard { width:82px; font-size:12.5px; }
+    .homeMenuBtn { font-size:19px; padding:13px 18px; }
+    .homeMenuBtn.primary { font-size:22px; }
+  }
   @media (max-width:640px){
     #overlay.waiting3d #lobbyTitle { font-size:19px; top:10px; }
     #overlay.waiting3d #lobbyDesc { font-size:11px; top:40px; }
@@ -165,9 +229,22 @@
 <div class="touchBtn" id="actionBtn">板</div>
 <div class="touchBtn" id="lockerBtn">ロッカー</div>
 <div id="resultOverlay" style="display:none;justify-content:center"></div>
-<div id="overlay">
+<div id="overlay" class="screen-home homeMode">
+  <div class="screenPanel" id="homePanel">
+    <div id="homeTitle">封印石</div>
+    <div id="homeSub">1 対 4 非 対 称 対 戦</div>
+    <div id="homePlayerChip"></div>
+    <div class="homeMenu">
+      <button class="homeMenuBtn primary" id="menuPlayBtn"><span class="menuIcon">▶</span><span>プレイ<small>1人で遊ぶ（CPU戦）／ オンライン対戦</small></span></button>
+      <button class="homeMenuBtn" id="menuCharBtn"><span class="menuIcon">👤</span><span>キャラクター<small>サバイバー8役・キラー3種を見る／お気に入り設定</small></span></button>
+      <button class="homeMenuBtn" id="menuAbilityBtn"><span class="menuIcon">✨</span><span>アビリティ<small>各キャラの能力とクールダウン</small></span></button>
+      <button class="homeMenuBtn" id="menuFriendBtn"><span class="menuIcon">👥</span><span>フレンド<small>自分の名前・最近遊んだ人・部屋コード共有</small></span></button>
+    </div>
+    <p id="versionTag">2D版 v1</p>
+  </div>
+  <div class="screenPanel" id="playPanel">
+  <button class="backBtn" id="playBackBtn">← ホームへ戻る</button>
   <h1>封印石</h1>
-  <p id="versionTag">2D版 v1</p>
   <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center" id="modeRow">
     <button class="modeBtn sel" id="modeSoloBtn">1人で遊ぶ（CPU戦）</button>
     <button class="modeBtn" id="modeOnlineBtn">オンライン</button>
@@ -204,6 +281,60 @@
   <div class="selGrid" id="killerGrid"></div>
   <p id="controlsText"></p>
   <button id="startBtn">スタート</button>
+  </div>
+  <div class="screenPanel" id="characterPanel">
+    <button class="backBtn" data-home-back>← ホームへ戻る</button>
+    <div class="panelTitle">キャラクター</div>
+    <div class="charDetail">
+      <canvas id="charDetailCanvas" width="200" height="210"></canvas>
+      <div>
+        <div class="charKind" id="charDetailKind"></div>
+        <h3 id="charDetailName"></h3>
+        <p id="charDetailDesc"></p>
+        <p id="charDetailAbility"></p>
+        <button class="favBtn" id="charFavBtn">★ お気に入りにする</button>
+      </div>
+    </div>
+    <h2>サバイバー</h2>
+    <div class="charGrid" id="charRoleGrid"></div>
+    <h2>キラー</h2>
+    <div class="charGrid" id="charKillerGrid"></div>
+    <p>★＝お気に入り。プレイ画面とオンラインの初期選択になります。</p>
+  </div>
+  <div class="screenPanel" id="abilityPanel">
+    <button class="backBtn" data-home-back>← ホームへ戻る</button>
+    <div class="panelTitle">アビリティ</div>
+    <h2>サバイバー</h2>
+    <div class="abilityList" id="abilityRoleList"></div>
+    <h2>キラー</h2>
+    <div class="abilityList" id="abilityKillerList"></div>
+  </div>
+  <div class="screenPanel" id="friendPanel">
+    <button class="backBtn" data-home-back>← ホームへ戻る</button>
+    <div class="panelTitle">フレンド</div>
+    <div class="friendBox">
+      <h3>自分の名前</h3>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <input class="netInput" id="friendName" maxlength="12" placeholder="名前" style="text-align:left">
+        <button class="netBtn" id="friendNameSaveBtn">保存</button>
+      </div>
+      <p id="friendNameStatus" style="font-size:13px"></p>
+    </div>
+    <div class="friendBox">
+      <h3>部屋コードを共有</h3>
+      <p style="font-size:13.5px">オンラインで部屋を作ったら、部屋コードを友達に教えて参加してもらおう。</p>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <span id="friendRoomCode" style="font-size:22px;font-weight:800;letter-spacing:.25em;color:#ffd98a">-----</span>
+        <button class="netBtn" id="friendCopyBtn">コードをコピー</button>
+      </div>
+      <p id="friendCopyStatus" style="font-size:13px"></p>
+    </div>
+    <div class="friendBox">
+      <h3>最近一緒に遊んだ人</h3>
+      <div id="friendRecentList"></div>
+      <p style="font-size:12.5px;color:#8fa3d8">アカウント機能はないため、フレンド申請や招待はできません。オンライン対戦で同じ部屋だった人がここに記録されます（この端末のみ）。</p>
+    </div>
+  </div>
 </div>
 <script>
 // ===== 2D化: THREE互換シム（描画はCanvas 2D、ロジックは従来通り） =====
@@ -2039,6 +2170,17 @@ var NEED = CFG.needStones, unsealedCount = 0, gateOpen = false;
 var survivors = [], killer = null, player = null;
 var traps = [];
 var selectedRole = ROLES[0], selectedKiller = KILLERS[0];
+// お気に入り（キャラクター画面で設定）を初期選択に反映
+var favRoleId = null, favKillerId = null, savedPlayerName = '';
+try {
+  favRoleId = localStorage.getItem('sealingStone.favRole');
+  favKillerId = localStorage.getItem('sealingStone.favKiller');
+  savedPlayerName = localStorage.getItem('sealingStone.name') || '';
+  var _fr = ROLES.filter(function(r){ return r.id===favRoleId; })[0];
+  if(_fr) selectedRole = _fr;
+  var _fk = KILLERS.filter(function(k){ return k.id===favKillerId; })[0];
+  if(_fk) selectedKiller = _fk;
+} catch(e){}
 var NET_SERVER = 'wss://sealing-stone.onrender.com';
 var NET = { mode:'solo', ws:null, clientId:null, room:null, faction:'survivor',
             config:null, snapTimer:0, inputTimer:0, snaps:[], pending:null, inLobby:false, phase:null };
@@ -2112,6 +2254,211 @@ function isActive(s){ return s.state==='normal' || s.state==='injured'; }
     kg.appendChild(b);
   });
 })();
+
+
+// ---------- ホーム画面 ----------
+var homeScreen = 'home';
+var charPreview = {kind:'role', id:selectedRole.id};
+var ABILITY_INFO = {
+  mage:   {name:'封印術', cd:'パッシブ', effect:'封印石を解く速度+40%。解く役の要。'},
+  scout:  {name:'疾風の足・索敵', cd:'パッシブ', effect:'移動速度+10%。キラー接近の警告が遠くから（' + CFG.warnRadius + 'm→' + CFG.warnRadiusScout + 'm）出て、来る方向も分かる。'},
+  healer: {name:'癒しの手', cd:'パッシブ', effect:'救出・起こす・回復が2倍速い（救出' + CFG.rescueTime + '秒→' + (CFG.rescueTime/2) + '秒）。6m以内の負傷した味方は自動で少しずつ回復する。'},
+  decoy:  {name:'足止め罠', cd:'クールダウン' + CFG.trapCd + '秒', effect:'Fキー（能力ボタン）で罠を置く。踏んだキラーは' + CFG.trapStun + '秒止まり、担いでいたら落とす。最大' + CFG.trapMax + '個まで。ただしキラーに気づかれやすい（探知×1.5）。'},
+  thief:  {name:'隠密', cd:'パッシブ', effect:'キラーの探知距離が半分になる。足音で気づかれる距離も半分。'},
+  miko:   {name:'祝福', cd:'パッシブ', effect:'自分が無事な間、味方全員の封印石を解く速度+10%。'},
+  hunter: {name:'目くらまし', cd:'クールダウン' + CFG.blindCd + '秒', effect:'Fキー（能力ボタン）。' + CFG.blindRange + 'm以内でキラーがこちらを向いていると、' + CFG.blindStun + '秒止める。担いでいたら落とす。'},
+  smith:  {name:'匠の集中', cd:'パッシブ', effect:'スキルチェック（タイミング判定）に失敗しても、封印石の進行度が減らない（音は出るのでキラーが気づくことはある）。'},
+  knight: {name:'瞬間移動', cd:'クールダウン' + CFG.teleportCd + '秒', effect:'Qキー（能力ボタン）で向いている方向へ8m瞬間移動する。移動速度5.3／探知20mのバランス型。'},
+  beast:  {name:'獣の脚力・嗅覚', cd:'パッシブ', effect:'移動速度5.9（最速）／探知27m（最広）。追跡特化。'},
+  wraith: {name:'呪いの霧', cd:'パッシブ', effect:'9m以内のサバイバーは呪いで移動速度×' + CFG.curseMult + 'になる。姿が半透明で見えにくい。移動速度5.2／探知20m。'}
+};
+function lsSet(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
+function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+function showScreen(name){
+  homeScreen = name;
+  var ov = document.getElementById('overlay');
+  ['home','play','character','ability','friend'].forEach(function(s){
+    ov.classList.toggle('screen-' + s, s === name);
+  });
+  ov.classList.toggle('homeMode', name !== 'play');
+  ov.scrollTop = 0;
+  if(name === 'home') updateHomeChip();
+  if(name === 'character') renderCharacterScreen();
+  if(name === 'friend') renderFriendScreen();
+}
+function updateHomeChip(){
+  var nm = document.getElementById('netName').value.trim() || savedPlayerName || 'プレイヤー';
+  document.getElementById('homePlayerChip').textContent =
+    nm + '　★ ' + selectedRole.name + ' ／ ' + selectedKiller.name;
+}
+function drawCharThumb(canvas, kind, def, t){
+  var ctx = canvas.getContext('2d');
+  var w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  var isKiller = kind === 'killer';
+  var bh = h * (isKiller ? 0.78 : 0.82);
+  drawBean(ctx, w/2, h*0.94, bh, {x:0.25, z:1}, {
+    color: isKiller ? killerColor(def.id) : def.color,
+    roleId: isKiller ? null : def.id,
+    killerType: isKiller ? def.id : null,
+    moving:false, t:t || 0, phase:1.3,
+    alpha: def.id === 'wraith' ? 0.75 : 1
+  });
+}
+function charPreviewDef(){
+  if(charPreview.kind === 'killer')
+    return KILLERS.filter(function(k){ return k.id === charPreview.id; })[0] || KILLERS[0];
+  return roleById(charPreview.id);
+}
+function drawCharDetail(t){
+  var c = document.getElementById('charDetailCanvas');
+  if(c) drawCharThumb(c, charPreview.kind, charPreviewDef(), t);
+}
+function renderCharacterScreen(){
+  var rg = document.getElementById('charRoleGrid');
+  var kg = document.getElementById('charKillerGrid');
+  rg.innerHTML = ''; kg.innerHTML = '';
+  ROLES.forEach(function(r){
+    var b = document.createElement('button');
+    b.className = 'charCard' + (charPreview.kind==='role' && charPreview.id===r.id ? ' sel' : '');
+    b.innerHTML = (favRoleId===r.id ? '<span class="favMark">★</span>' : '') +
+      '<canvas width="88" height="92"></canvas><br>' + r.name;
+    b.addEventListener('click', function(){
+      charPreview = {kind:'role', id:r.id}; renderCharacterScreen();
+    });
+    rg.appendChild(b);
+    drawCharThumb(b.querySelector('canvas'), 'role', r, 0);
+  });
+  KILLERS.forEach(function(k){
+    var b = document.createElement('button');
+    b.className = 'charCard' + (charPreview.kind==='killer' && charPreview.id===k.id ? ' sel' : '');
+    b.innerHTML = (favKillerId===k.id ? '<span class="favMark">★</span>' : '') +
+      '<canvas width="88" height="92"></canvas><br>' + k.name;
+    b.addEventListener('click', function(){
+      charPreview = {kind:'killer', id:k.id}; renderCharacterScreen();
+    });
+    kg.appendChild(b);
+    drawCharThumb(b.querySelector('canvas'), 'killer', k, 0);
+  });
+  var def = charPreviewDef();
+  var isKiller = charPreview.kind === 'killer';
+  var kindEl = document.getElementById('charDetailKind');
+  kindEl.textContent = isKiller ? 'キラー' : 'サバイバー';
+  kindEl.style.color = isKiller ? '#ff8a8a' : '#7ce8b0';
+  document.getElementById('charDetailName').textContent = def.name;
+  document.getElementById('charDetailDesc').textContent = def.desc;
+  var ab = ABILITY_INFO[def.id];
+  document.getElementById('charDetailAbility').innerHTML =
+    'アビリティ「' + ab.name + '」<span class="cdTag">' + ab.cd + '</span><br>' + ab.effect;
+  var favBtn = document.getElementById('charFavBtn');
+  var isFav = isKiller ? favKillerId === def.id : favRoleId === def.id;
+  favBtn.disabled = isFav;
+  favBtn.textContent = isFav ? '★ お気に入り設定中' : '★ お気に入りにする';
+  drawCharDetail(0);
+}
+document.getElementById('charFavBtn').addEventListener('click', function(){
+  var def = charPreviewDef();
+  if(charPreview.kind === 'killer'){
+    favKillerId = def.id; selectedKiller = def;
+    lsSet('sealingStone.favKiller', def.id);
+  } else {
+    favRoleId = def.id; selectedRole = def;
+    lsSet('sealingStone.favRole', def.id);
+  }
+  syncSelectGrids();
+  renderCharacterScreen();
+});
+function renderAbilityScreen(){
+  function build(listEl, defs, kind){
+    listEl.innerHTML = '';
+    defs.forEach(function(def){
+      var ab = ABILITY_INFO[def.id];
+      var row = document.createElement('div');
+      row.className = 'abilityRow';
+      row.innerHTML = '<canvas width="64" height="68"></canvas><div>' +
+        '<h3>' + def.name + '　<span class="abName">「' + ab.name + '」</span>' +
+        '<span class="cdTag">' + ab.cd + '</span></h3><p>' + ab.effect + '</p></div>';
+      listEl.appendChild(row);
+      drawCharThumb(row.querySelector('canvas'), kind, def, 0);
+    });
+  }
+  build(document.getElementById('abilityRoleList'), ROLES, 'role');
+  build(document.getElementById('abilityKillerList'), KILLERS, 'killer');
+}
+function getRecentPlayers(){
+  try { return JSON.parse(lsGet('sealingStone.recentPlayers') || '[]'); }
+  catch(e){ return []; }
+}
+function recordRecentPlayers(room){
+  var list = getRecentPlayers();
+  var now = Date.now();
+  room.members.forEach(function(m){
+    if(m.id === NET.clientId || !m.name) return;
+    var found = list.filter(function(p){ return p.name === m.name; })[0];
+    if(found){ found.count++; found.last = now; }
+    else list.push({name:m.name, count:1, last:now});
+  });
+  list.sort(function(a,b){ return b.last - a.last; });
+  lsSet('sealingStone.recentPlayers', JSON.stringify(list.slice(0, 20)));
+}
+function renderFriendScreen(){
+  document.getElementById('friendName').value =
+    document.getElementById('netName').value || savedPlayerName || '';
+  document.getElementById('friendNameStatus').textContent = '';
+  var code = (NET.inLobby && NET.room && NET.room.code) ? NET.room.code : null;
+  document.getElementById('friendRoomCode').textContent = code || '-----';
+  document.getElementById('friendCopyStatus').textContent =
+    code ? '' : 'まだ部屋に入っていません。プレイ→オンラインで部屋を作ると、ここにコードが出ます。';
+  var list = getRecentPlayers();
+  var el = document.getElementById('friendRecentList');
+  if(!list.length){
+    el.innerHTML = '<p style="font-size:14px">まだ記録がありません。オンライン対戦をすると、同じ部屋だった人がここに残ります。</p>';
+  } else {
+    el.innerHTML = list.map(function(p){
+      var d = new Date(p.last);
+      var ds = (d.getMonth()+1) + '/' + d.getDate();
+      return '<div class="friendRow"><span>' + escapeHtml(p.name) + '</span>' +
+        '<small>一緒に遊んだ回数 ' + p.count + ' 回・最終 ' + ds + '</small></div>';
+    }).join('');
+  }
+}
+document.getElementById('friendNameSaveBtn').addEventListener('click', function(){
+  var v = document.getElementById('friendName').value.trim().slice(0, 12);
+  savedPlayerName = v;
+  lsSet('sealingStone.name', v);
+  document.getElementById('netName').value = v;
+  document.getElementById('friendNameStatus').textContent =
+    v ? '名前を「' + v + '」に保存しました。オンライン対戦で使われます。' : '名前を空にしました（対戦では「プレイヤー」と表示されます）。';
+});
+document.getElementById('friendCopyBtn').addEventListener('click', function(){
+  var code = (NET.inLobby && NET.room && NET.room.code) ? NET.room.code : null;
+  var st = document.getElementById('friendCopyStatus');
+  if(!code){ st.textContent = 'コピーできる部屋コードがまだありません。'; return; }
+  function done(){ st.textContent = '部屋コード「' + code + '」をコピーしました。友達に送って参加してもらおう。'; }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(code).then(done, function(){ st.textContent = '部屋コードは「' + code + '」です。'; });
+  } else {
+    var ta = document.createElement('textarea');
+    ta.value = code; document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); }
+    catch(e){ st.textContent = '部屋コードは「' + code + '」です。'; }
+    document.body.removeChild(ta);
+  }
+});
+document.getElementById('menuPlayBtn').addEventListener('click', function(){ showScreen('play'); });
+document.getElementById('menuCharBtn').addEventListener('click', function(){ showScreen('character'); });
+document.getElementById('menuAbilityBtn').addEventListener('click', function(){ showScreen('ability'); });
+document.getElementById('menuFriendBtn').addEventListener('click', function(){ showScreen('friend'); });
+document.getElementById('playBackBtn').addEventListener('click', function(){
+  if(!NET.inLobby) showScreen('home');
+});
+Array.prototype.forEach.call(document.querySelectorAll('[data-home-back]'), function(b){
+  b.addEventListener('click', function(){ showScreen('home'); });
+});
+if(savedPlayerName) document.getElementById('netName').value = savedPlayerName;
+renderAbilityScreen();
+showScreen('home');
 
 // ---------- match setup ----------
 function makeSurvivor(name, role, isPlayer, x, z, human){
@@ -3307,6 +3654,7 @@ function returnToLobby(){
     document.getElementById(id).style.display = 'none';
   });
   document.getElementById('timer').textContent = '00:00';
+  showScreen('play');
   setModeUI(true);
   syncFactionUI();
   renderLobby();
@@ -3456,6 +3804,8 @@ function setModeUI(online){
     (online && NET.inLobby) ? 'flex' : 'none';
   updateSelectVisibility(online);
   syncWaitingClass();
+  var pb = document.getElementById('playBackBtn');
+  if(pb) pb.style.display = NET.inLobby ? 'none' : '';
 }
 function updateSelectVisibility(online){
   // オンラインではキャラ選択は待機画面でのみ表示する（部屋画面は陣営選択のみ）。
@@ -3545,6 +3895,8 @@ function onNetMessage(msg){
     syncSelectGrids();
     if(me && !started) NET.inLobby = !!me.inLobby;
     if(!started && NET.inLobby){
+      showScreen('play');
+      if(prevPhase !== 'waiting' && msg.phase === 'waiting') recordRecentPlayers(msg);
       setModeUI(true); renderLobby();
       if(prevPhase !== msg.phase){
         if(msg.phase==='waiting') netStatus('待機画面です。キャラを選んでください。');
@@ -5071,6 +5423,110 @@ function drawCharacters(ctx, t, scale, toScreen, vp, labels){
   });
 }
 
+
+// ---- ホーム画面の背景シーン（校舎とキャラクター） ----
+function drawHome2D(ctx, w, h, t){
+  var sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#070b1c'); sky.addColorStop(0.55, '#101830'); sky.addColorStop(1, '#1a1430');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+  // 星
+  ctx.fillStyle = 'rgba(220,232,255,.8)';
+  for(var i=0;i<70;i++){
+    var sx = ((i*173.3) % 100)/100 * w, sy = ((i*97.7) % 55)/100 * h;
+    var tw = 0.4 + 0.6*Math.abs(Math.sin(t*1.3 + i));
+    ctx.globalAlpha = tw * 0.8;
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+  ctx.globalAlpha = 1;
+  // 月
+  var mx = w*0.84, my = h*0.16, mr = Math.min(w,h)*0.055;
+  var mg = ctx.createRadialGradient(mx, my, 0, mx, my, mr*4);
+  mg.addColorStop(0, 'rgba(200,220,255,.5)'); mg.addColorStop(1, 'rgba(200,220,255,0)');
+  ctx.fillStyle = mg; ctx.fillRect(mx-mr*4, my-mr*4, mr*8, mr*8);
+  ctx.fillStyle = '#e8efff';
+  ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#101830';
+  ctx.beginPath(); ctx.arc(mx+mr*0.45, my-mr*0.3, mr*0.85, 0, Math.PI*2); ctx.fill();
+  // 校舎シルエット
+  var bw = Math.min(w*0.92, 980), bh = h*0.42;
+  var bx = w/2 - bw/2, by = h*0.66 - bh;
+  ctx.fillStyle = '#141b33';
+  ctx.fillRect(bx, by, bw, bh);
+  // 屋根と時計塔
+  ctx.fillStyle = '#0d1226';
+  ctx.beginPath();
+  ctx.moveTo(bx-bw*0.02, by); ctx.lineTo(w/2, by-bh*0.30); ctx.lineTo(bx+bw*1.02, by);
+  ctx.closePath(); ctx.fill();
+  ctx.fillRect(w/2-bw*0.045, by-bh*0.52, bw*0.09, bh*0.52);
+  ctx.beginPath();
+  ctx.moveTo(w/2-bw*0.06, by-bh*0.52); ctx.lineTo(w/2, by-bh*0.78); ctx.lineTo(w/2+bw*0.06, by-bh*0.52);
+  ctx.closePath(); ctx.fill();
+  // 時計（止まった時計）
+  ctx.fillStyle = '#d8e2f5';
+  ctx.beginPath(); ctx.arc(w/2, by-bh*0.38, bw*0.028, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#141b33'; ctx.lineWidth = Math.max(1.5, bw*0.004);
+  ctx.beginPath();
+  ctx.moveTo(w/2, by-bh*0.38); ctx.lineTo(w/2, by-bh*0.38-bw*0.02);
+  ctx.moveTo(w/2, by-bh*0.38); ctx.lineTo(w/2+bw*0.016, by-bh*0.38+bw*0.008);
+  ctx.stroke();
+  // 窓（いくつか明かり）
+  var cols = 12, rows = 3;
+  for(var r=0;r<rows;r++) for(var c=0;c<cols;c++){
+    if(c === 5 || c === 6) continue;
+    var wx = bx + bw*(0.05 + c*0.078), wy = by + bh*(0.16 + r*0.27);
+    var lit = ((c*7 + r*13) % 5 === 0);
+    var flick = lit && ((c + r) % 3 === 0) ? (0.55 + 0.45*Math.sin(t*17 + c)) : 1;
+    ctx.fillStyle = lit ? 'rgba(255,205,120,' + (0.85*flick) + ')' : 'rgba(90,120,190,.28)';
+    ctx.fillRect(wx, wy, bw*0.045, bh*0.17);
+  }
+  // 正面玄関
+  ctx.fillStyle = '#0a0f22';
+  ctx.fillRect(w/2-bw*0.055, by+bh*0.55, bw*0.11, bh*0.45);
+  ctx.fillStyle = 'rgba(255,205,120,.75)';
+  ctx.fillRect(w/2-bw*0.04, by+bh*0.60, bw*0.08, bh*0.10);
+  // 地面と霧
+  ctx.fillStyle = '#0b0e1e';
+  ctx.fillRect(0, h*0.66, w, h*0.34);
+  var fog = ctx.createLinearGradient(0, h*0.60, 0, h*0.80);
+  fog.addColorStop(0, 'rgba(160,180,230,0)');
+  fog.addColorStop(0.5, 'rgba(160,180,230,.14)');
+  fog.addColorStop(1, 'rgba(160,180,230,0)');
+  ctx.fillStyle = fog; ctx.fillRect(0, h*0.60, w, h*0.20);
+  // キャラクターの並び（お気に入りが中央、キラーは影で右端）
+  var baseY = h*0.97;
+  var u = Math.min(w, h);
+  var others = ROLES.filter(function(r){ return r !== selectedRole; }).slice(0, 4);
+  var lineup = [others[0], others[1], selectedRole, others[2], others[3]];
+  var xs = [0.16, 0.30, 0.50, 0.66, 0.78];
+  lineup.forEach(function(role, i){
+    if(!role) return;
+    var isFav = i === 2;
+    var bh2 = u * (isFav ? 0.30 : 0.21);
+    drawBean(ctx, w*xs[i], baseY, bh2, {x:0.2, z:1}, {
+      color: role.color, roleId: role.id, moving:false, t:t, phase:i*1.4,
+      ring: isFav, ringColor:'rgba(255,217,138,.9)'
+    });
+  });
+  // キラーの影
+  var kg = ctx.createRadialGradient(w*0.91, baseY-u*0.16, 0, w*0.91, baseY-u*0.16, u*0.30);
+  kg.addColorStop(0, 'rgba(200,40,50,.40)'); kg.addColorStop(1, 'rgba(200,40,50,0)');
+  ctx.fillStyle = kg; ctx.fillRect(w*0.91-u*0.3, baseY-u*0.46, u*0.6, u*0.6);
+  drawBean(ctx, w*0.91, baseY, u*0.34, {x:-0.3, z:1}, {
+    color: killerColor('hidden'), killerType:'hidden', moving:false, t:t, phase:2.6
+  });
+  // 浮遊する封印石の欠片
+  for(var s2=0;s2<5;s2++){
+    var fx = w*(0.10 + s2*0.20), fy = h*0.78 + Math.sin(t*1.6 + s2*1.7)*u*0.012;
+    ctx.fillStyle = '#9fc0ff';
+    ctx.shadowColor = '#6ea8ff'; ctx.shadowBlur = u*0.02;
+    ctx.beginPath();
+    ctx.moveTo(fx, fy-u*0.018); ctx.lineTo(fx+u*0.012, fy);
+    ctx.lineTo(fx, fy+u*0.018); ctx.lineTo(fx-u*0.012, fy);
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+}
+
 // ---- 待機画面（2Dロビー） ----
 function drawLobby2D(ctx, w, h, t){
   var u = Math.min(w/16, h/9);
@@ -5241,11 +5697,16 @@ function render2D(t, dt){
     return;
   }
   if(!started || !player){
-    // タイトル/部屋画面: 校舎全体を薄暗く
-    var fitScale = Math.min(w/102, h/78);
-    drawWorld(ctx, w, h, t, 0, 0, fitScale, null);
-    ctx.fillStyle = 'rgba(5,8,18,.45)';
-    ctx.fillRect(0,0,w,h);
+    if(homeScreen !== 'play'){
+      drawHome2D(ctx, w, h, t);
+      if(homeScreen === 'character') drawCharDetail(t);
+    } else {
+      // プレイ/部屋画面: 校舎全体を薄暗く
+      var fitScale = Math.min(w/102, h/78);
+      drawWorld(ctx, w, h, t, 0, 0, fitScale, null);
+      ctx.fillStyle = 'rgba(5,8,18,.45)';
+      ctx.fillRect(0,0,w,h);
+    }
     return;
   }
   var R = localIsKiller ? CFG.viewRadiusKiller : CFG.viewRadiusSurvivor;
@@ -5691,6 +6152,8 @@ window.__game2d = {
   visibilityPolygon: visibilityPolygon, losClearVision: losClearVision,
   moveVector: moveVector, updateLobby3D: updateLobby3D,
   drawLobby2D: drawLobby2D, render2D: render2D, aim: aim,
+  showScreen: showScreen, drawHome2D: drawHome2D,
+  get homeScreen(){ return homeScreen; },
   get lobbyState(){ return lobbyState; }
 };
 animate();
