@@ -267,7 +267,7 @@
       <button class="homeMenuBtn" id="menuAbilityBtn"><span class="menuIcon">✨</span><span>アビリティ<small>各キャラの能力とクールダウン</small></span></button>
       <button class="homeMenuBtn" id="menuFriendBtn"><span class="menuIcon">👥</span><span>フレンド<small>自分の名前・最近遊んだ人・部屋コード共有</small></span></button>
     </div>
-    <p id="versionTag">2D版 v1</p>
+    <p id="versionTag">2D版 v2</p>
   </div>
   <div class="screenPanel" id="playPanel">
   <button class="backBtn" id="playBackBtn">← ホームへ戻る</button>
@@ -1797,7 +1797,12 @@ function startVault(e, v, isWindow){
     var cross = (v.axis === 'x' ? (e.vz||0) : (e.vx||0)) * -sign;
     dur = (spd >= 5 && cross >= spd*0.55) ? CFG.palletVaultFast : CFG.palletVaultSlow;
   }
-  e.vault = {t:0, dur:dur, fx:e.x, fz:e.z, tx:land.x, tz:land.z};
+  // 乗り越えは窓／板の中心（v.x,v.z）を必ず通る軌道にする
+  var dirX = v.axis === 'x' ? 0 : -sign;
+  var dirZ = v.axis === 'x' ? -sign : 0;
+  e.vault = {t:0, dur:dur, fx:e.x, fz:e.z, tx:land.x, tz:land.z,
+    mx:v.x, mz:v.z, isWindow:!!isWindow, dirX:dirX, dirZ:dirZ,
+    d1:Math.hypot(v.x-e.x, v.z-e.z), d2:Math.hypot(land.x-v.x, land.z-v.z)};
   e.path = null; e.pathT = 0;
   if(!e.isPlayer) e.yaw = Math.atan2(land.x-e.x, land.z-e.z);
   e.moving = true;
@@ -1808,8 +1813,24 @@ function updateVault(e, dt){
   v.t += dt;
   var k = Math.min(1, v.t / v.dur);
   var s = k*k*(3-2*k);
-  e.x = v.fx + (v.tx-v.fx)*s;
-  e.z = v.fz + (v.tz-v.fz)*s;
+  // 開始位置→窓／板の中心→着地位置。中心を必ず通るので
+  // 壁を突き抜けたり窓からずれた場所をすり抜けたりしない
+  var total = (v.d1||0) + (v.d2||0);
+  if(total > 0.001 && v.mx !== undefined){
+    var dist = s * total;
+    if(dist <= v.d1){
+      var u1 = v.d1 > 0.001 ? dist / v.d1 : 1;
+      e.x = v.fx + (v.mx-v.fx)*u1;
+      e.z = v.fz + (v.mz-v.fz)*u1;
+    } else {
+      var u2 = v.d2 > 0.001 ? (dist - v.d1) / v.d2 : 1;
+      e.x = v.mx + (v.tx-v.mx)*u2;
+      e.z = v.mz + (v.tz-v.mz)*u2;
+    }
+  } else {
+    e.x = v.fx + (v.tx-v.fx)*s;
+    e.z = v.fz + (v.tz-v.fz)*s;
+  }
   e.moving = true;
   if(k >= 1){
     e.vault = null;
@@ -1905,6 +1926,11 @@ function dropPallet(p, by){
   if(p.state !== 'up') return false;
   p.state = 'down';
   p.animT = 0;
+  // 板を両手で押して倒すモーション（見た目のみ、判定は従来通り）
+  if(by){
+    by.pushAnim = {t:0, dur:0.45, x:p.x, z:p.z, axis:p.axis};
+    if(!by.isPlayer) by.yaw = Math.atan2(p.x-by.x, p.z-by.z);
+  }
   var col = p.axis === 'x'
     ? {minX:p.x-1.6, maxX:p.x+1.6, minZ:p.z-0.28, maxZ:p.z+0.28, h:0.6, kind:'pallet', pallet:p}
     : {minX:p.x-0.28, maxX:p.x+0.28, minZ:p.z-1.6, maxZ:p.z+1.6, h:0.6, kind:'pallet', pallet:p};
@@ -4371,6 +4397,12 @@ function applySnapshots(now){
     if(!st || p.state === st) return;
     if(st === 'down'){
       p.state = 'down'; p.animT = 0;
+      var pusher = null, pusherD = 2.6;
+      survivors.forEach(function(sv){
+        var dd = dist2d(sv.x, sv.z, p.x, p.z);
+        if(dd < pusherD){ pusherD = dd; pusher = sv; }
+      });
+      if(pusher) pusher.pushAnim = {t:0, dur:0.45, x:p.x, z:p.z, axis:p.axis};
       p.upGrp.visible = true; p.upGrp.rotation.x = 0;
       p.downGrp.visible = false;
     } else if(st === 'broken'){
@@ -4714,7 +4746,12 @@ function drawBean(ctx, cx, cyBase, h, face, opts){
   var moving = !!opts.moving;
   var lying = (opts.state==='downed' || opts.state==='dead');
   var captured = (opts.state==='captured');
-  var bob = moving && !lying ? Math.abs(Math.sin(opts.walkPhase||0)) * h*0.04
+  var vault = opts.vault || null;   // {k:0..1, dirX, dirZ, isWindow}
+  var push = opts.push || null;     // {k:0..1, dirX, dirZ}
+  var vLift = vault ? Math.sin(Math.PI * clamp(vault.k,0,1)) : 0;
+  var pLean = push ? Math.sin(Math.PI * clamp(push.k*1.12,0,1)) : 0;
+  var bob = vault || push ? 0
+    : moving && !lying ? Math.abs(Math.sin(opts.walkPhase||0)) * h*0.04
     : Math.sin(t*2.2 + (opts.phase||0)) * h*0.01;
   var w = h * 0.62;
   var outline = 'rgba(10,12,22,.7)';
@@ -4730,7 +4767,8 @@ function drawBean(ctx, cx, cyBase, h, face, opts){
   // 足元の影とリング
   ctx.fillStyle = 'rgba(0,0,0,.35)';
   ctx.beginPath();
-  ctx.ellipse(cx, cyBase + h*0.02, w*0.55, h*0.085, 0, 0, Math.PI*2);
+  // 乗り越えで体が持ち上がる分、足元の影は小さくなる
+  ctx.ellipse(cx, cyBase + h*0.02, w*0.55*(1-0.35*vLift), h*0.085*(1-0.35*vLift), 0, 0, Math.PI*2);
   ctx.fill();
   if(opts.ring){
     ctx.strokeStyle = opts.ringColor || 'rgba(255,90,90,.9)';
@@ -4739,9 +4777,19 @@ function drawBean(ctx, cx, cyBase, h, face, opts){
     ctx.ellipse(cx, cyBase + h*0.02, w*0.70, h*0.125, 0, 0, Math.PI*2);
     ctx.stroke();
   }
-  ctx.translate(cx, cyBase - bob);
+  // 乗り越え中は窓枠／板の上に体を持ち上げる
+  ctx.translate(cx, cyBase - bob - vLift*h*0.36);
   if(lying) ctx.rotate(-1.22);
-  else if(moving) ctx.rotate(clamp((opts.moveVx||0), -1, 1) * 0.04);
+  else {
+    var lean = 0, fwd = 0;
+    if(vault){ lean += clamp(vault.dirX,-1,1) * 0.42 * vLift; fwd += vault.dirZ * vLift; }
+    if(push){ lean += clamp(push.dirX,-1,1) * 0.30 * pLean; fwd += push.dirZ * pLean; }
+    if(moving && !vault && !push) lean += clamp((opts.moveVx||0), -1, 1) * 0.04;
+    ctx.rotate(lean);
+    // 奥／手前方向への乗り越え・押しは、体の寄りと縦の潰れで表す
+    ctx.translate(0, fwd*h*0.07);
+    ctx.scale(1, 1 - Math.abs(fwd)*0.10);
+  }
 
   function ell(x, y, rx, ry, fill, stroke){
     ctx.beginPath();
@@ -4806,11 +4854,14 @@ function drawBean(ctx, cx, cyBase, h, face, opts){
       // 肩当て
       ell(-w*0.38, -h*0.60, w*0.17, h*0.10, steelL, true);
       ell( w*0.38, -h*0.60, w*0.17, h*0.10, steelL, true);
-      // 左腕
-      limb(-w*0.40,-h*0.56,-w*0.50,-h*0.30+swing*h*0.05,h*0.11,steelD);
-      ell(-w*0.50,-h*0.28+swing*h*0.05,w*0.09,h*0.06,steel,true);
-      // 右腕＋剣（攻撃で振り上げ）
-      var raise = opts.atkPhase==='windup' ? -2.3 : opts.atkPhase==='recover' ? 0.8 : -0.55;
+      // 左腕（乗り越え中は窓枠／板につく）
+      var lHandX = vault ? -w*0.42 : -w*0.50;
+      var lHandY = vault ? -h*0.12 + vLift*h*0.34 : -h*0.30+swing*h*0.05;
+      limb(-w*0.40,-h*0.56,lHandX,lHandY,h*0.11,steelD);
+      ell(lHandX,lHandY+h*0.02,w*0.09,h*0.06,steel,true);
+      // 右腕＋剣（攻撃で振り上げ、乗り越え中は下げる）
+      var raise = vault ? 0.95
+        : opts.atkPhase==='windup' ? -2.3 : opts.atkPhase==='recover' ? 0.8 : -0.55;
       var handX = w*0.50, handY = -h*0.34 - swing*h*0.04;
       limb(w*0.40,-h*0.56,handX,handY,h*0.11,steelD);
       ctx.save();
@@ -5028,6 +5079,15 @@ function drawBean(ctx, cx, cyBase, h, face, opts){
     [-1,1].forEach(function(sgn){
       var lift = Math.max(0, sgn*swing) * h*0.055;
       var stepX = sgn*swing*h*0.03;
+      if(vault){
+        // 窓枠／板をまたぐ: 片脚をたたみ上げ、もう片脚は後ろに流す
+        lift = (sgn > 0 ? vLift*h*0.24 : vLift*h*0.06);
+        stepX = clamp(vault.dirX,-1,1)*h*0.05*vLift + sgn*w*0.10*vLift;
+      } else if(push){
+        // 踏ん張る: 脚を前後に開く
+        stepX = sgn*h*0.045*pLean;
+        lift = 0;
+      }
       rr(sgn*w*0.17 - w*0.105 + stepX, -h*0.32 + lift, w*0.21, h*0.27, w*0.07, pants, true);
       rr(sgn*w*0.17 - w*0.12 + stepX, -h*0.075 + lift, w*0.27, h*0.075, w*0.035, shoes, true);
     });
@@ -5087,6 +5147,14 @@ function drawBean(ctx, cx, cyBase, h, face, opts){
       handX = sgn*w*0.14; handY = -h*1.20;
     } else if(lying){
       handX = sgn*w*0.52; handY = -h*0.40;
+    } else if(vault){
+      // 両手を窓枠／板の上につき、体を持ち上げる（手は枠の高さに残る）
+      handX = sgn*w*0.38 + clamp(vault.dirX,-1,1)*w*0.16*vLift;
+      handY = -h*0.14 + vLift*h*0.34;
+    } else if(push){
+      // 両手を前に伸ばして板を押す
+      handX = sgn*w*0.22 + clamp(push.dirX,-1,1)*w*0.42*pLean;
+      handY = -h*0.54 + push.dirZ*h*0.16*pLean;
     } else {
       handX = sgn*w*0.44; handY = -h*0.32 - sgn*swing*h*0.06;
     }
@@ -5095,7 +5163,7 @@ function drawBean(ctx, cx, cyBase, h, face, opts){
   });
 
   // 手持ち小物
-  if(!captured && !lying){
+  if(!captured && !lying && !vault && !push){
     if(roleId==='mage'){
       limb(w*0.46,-h*0.04,w*0.56,-h*0.96,h*0.045,'#5a4028');
       ctx.fillStyle = '#9fc0ff'; ctx.shadowColor = '#6ea8ff'; ctx.shadowBlur = h*0.16;
@@ -5749,6 +5817,20 @@ function killerColor(type){
     : type==='beast' ? 0x5a3428
     : type==='wraith' ? 0x9aa8d8 : 0x14161f;
 }
+function vaultDrawOpt(e){
+  if(!e.vault) return null;
+  var v = e.vault;
+  return {k: clamp(v.t / (v.dur||0.7), 0, 1),
+    dirX: v.dirX !== undefined ? v.dirX : Math.sin(e.yaw),
+    dirZ: v.dirZ !== undefined ? v.dirZ : Math.cos(e.yaw),
+    isWindow: !!v.isWindow};
+}
+function pushDrawOpt(e){
+  if(!e.pushAnim) return null;
+  var dx = e.pushAnim.x - e.x, dz = e.pushAnim.z - e.z;
+  var d = Math.hypot(dx, dz) || 1;
+  return {k: clamp(e.pushAnim.t / e.pushAnim.dur, 0, 1), dirX: dx/d, dirZ: dz/d};
+}
 function drawCharacters(ctx, t, scale, toScreen, vp, labels){
   var items = [];
   survivors.forEach(function(s){
@@ -5786,8 +5868,17 @@ function drawCharacters(ctx, t, scale, toScreen, vp, labels){
         capDx = scale*0.80 + Math.sin(t*1.6 + (s.phaseSeed||0))*scale*0.04;
         capDy = -scale*1.35;
       }
-      drawBean(ctx, p[0] + capDx, p[1] + hPx*0.32 + capDy, hPx, face, {
+      var pushOpt = pushDrawOpt(s);
+      var pushDx = 0, pushDy = 0;
+      if(pushOpt){
+        // 板の位置へ体を寄せて押す（描画のみ、実座標は変えない）
+        var pShift = Math.sin(Math.PI * clamp(pushOpt.k*1.12,0,1)) * scale * 0.30;
+        pushDx = pushOpt.dirX * pShift;
+        pushDy = pushOpt.dirZ * pShift;
+      }
+      drawBean(ctx, p[0] + capDx + pushDx, p[1] + hPx*0.32 + capDy + pushDy, hPx, face, {
         color: role.color, roleId: role.id, state: s.state,
+        vault: vaultDrawOpt(s), push: pushOpt,
         moving: s.moving, walkPhase: s.walkPhase, moveVx: s.vx,
         alpha: s.state==='dead' ? 0.45 : (s.inLocker ? 0.75 : 1),
         ring: ring, ringColor: ringColor, t:t, phase: s.phaseSeed||0
@@ -5807,6 +5898,7 @@ function drawCharacters(ctx, t, scale, toScreen, vp, labels){
       var dispType = killerDisplay();
       drawBean(ctx, p2[0], p2[1] + hPx2*0.32, hPx2, face2, {
         color: killerColor(dispType), killerType: dispType,
+        vault: vaultDrawOpt(k),
         state: 'active', moving: k.moving, walkPhase: k.walkPhase, moveVx: k.vx,
         alpha: dispType==='wraith' ? 0.62 : 1,
         ring: it.isMe, ringColor: 'rgba(255,90,90,.7)',
@@ -6411,6 +6503,17 @@ function animate(){
     if(p.state === 'down' && p.animT < 1)
       p.animT = Math.min(1, p.animT + dt/0.18);
   });
+  survivors.forEach(function(s){
+    if(s.pushAnim){
+      s.pushAnim.t += dt;
+      if(s.pushAnim.t >= s.pushAnim.dur) s.pushAnim = null;
+    }
+  });
+  if(NET.mode === 'guest'){
+    // ゲスト側は位置をスナップショットで受けるので、モーション進行だけ進める
+    survivors.forEach(function(s){ if(s.vault) s.vault.t = Math.min(s.vault.dur, s.vault.t + dt); });
+    if(killer && killer.vault) killer.vault.t = Math.min(killer.vault.dur, killer.vault.t + dt);
+  }
   lockers.forEach(function(l){
     if(l.doorT > 0) l.doorT = Math.max(0, l.doorT - dt*1.3);
   });
@@ -6802,6 +6905,7 @@ window.__game2d = {
   moveVector: moveVector, updateLobby3D: updateLobby3D, setupMatch: setupMatch, updateFacing: updateFacing,
   drawLobby2D: drawLobby2D, render2D: render2D, aim: aim,
   showScreen: showScreen, drawHome2D: drawHome2D,
+  startVault: startVault, updateVault: updateVault, dropPallet: dropPallet, drawBean: drawBean,
   get homeScreen(){ return homeScreen; },
   get lobbyState(){ return lobbyState; }
 };
