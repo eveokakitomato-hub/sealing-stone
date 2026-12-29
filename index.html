@@ -459,7 +459,7 @@ var CFG = {
   unsealTime: 60,          // 1人で封印石1個を解く秒数
   multiBonus: 0.6,         // 2人目以降の貢献倍率
   cpuUnsealMult: 1.0,     // CPUの解く速度倍率
-  rescueTime: 2,           // 救出にかかる秒数
+  rescueTime: 1.2,         // 救出にかかる秒数（治療師は半分の0.6秒）
   reviveTime: 3,           // ダウンした仲間を起こす秒数
   downedSpeed: 1.2,        // ダウン中の這いずり速度
   bleedTimer: 90,          // ダウン放置の出血制限時間
@@ -4504,7 +4504,8 @@ function viewParams(){
     R = CFG.viewLockerRadius;
     cone = 80 * Math.PI/180;
     var lf = lockerFront(player.inLocker, 0.3);
-    ox = lf.x; oz = lf.z; yaw = player.inLocker.yaw;
+    // 視点位置はロッカー正面の少し外に置き、方向だけ自由に動かせる
+    ox = lf.x; oz = lf.z; yaw = player.yaw;
   }
   return {ox:ox, oz:oz, yaw:yaw, R:R, cone:cone, near:CFG.viewNearRadius};
 }
@@ -5397,18 +5398,25 @@ function drawCharacters(ctx, t, scale, toScreen, vp, labels){
       } else if(it.isMe){
         ring = true; ringColor = 'rgba(255,255,255,.55)';
       }
-      drawBean(ctx, p[0], p[1] + hPx*0.32, hPx, face, {
+      // 吊られ中は処刑台のロープ／フック（中心から右0.95m・上1.05m）の下に
+      // ぶら下がる位置へ描画を寄せる（実座標は処刑台の南1.25m）
+      var capDx = 0, capDy = 0;
+      if(s.state==='captured'){
+        capDx = scale*0.80 + Math.sin(t*1.6 + (s.phaseSeed||0))*scale*0.04;
+        capDy = -scale*1.35;
+      }
+      drawBean(ctx, p[0] + capDx, p[1] + hPx*0.32 + capDy, hPx, face, {
         color: role.color, roleId: role.id, state: s.state,
         moving: s.moving, walkPhase: s.walkPhase, moveVx: s.vx,
         alpha: s.state==='dead' ? 0.45 : (s.inLocker ? 0.75 : 1),
         ring: ring, ringColor: ringColor, t:t, phase: s.phaseSeed||0
       });
-      var labelY = p[1] + hPx*0.32 - hPx*1.22;
+      var labelY = p[1] + hPx*0.32 + capDy - hPx*1.22;
       if(s.state==='downed') labelY = p[1] - hPx*0.35;
-      labels.push([p[0], labelY, s.name + '（' + role.name + '）',
+      labels.push([p[0] + capDx, labelY, s.name + '（' + role.name + '）',
         it.isMe ? '#ffd98a' : '#ffffff']);
       if(s.state==='captured'){
-        labels.push([p[0], labelY - scale*0.42, '救出まで ' + Math.ceil(s.captureTimer) + '秒', '#ff9a9a']);
+        labels.push([p[0] + capDx, labelY - scale*0.42, '救出まで ' + Math.ceil(s.rescueTimer) + '秒', '#ff9a9a']);
       }
     } else {
       var k = killer;
@@ -5683,7 +5691,7 @@ function moveVector(){
 }
 function updateFacing(){
   if(!player || !started) return;
-  if(player.inLocker){ player.yaw = player.inLocker.yaw; return; }
+  // ロッカー内でもカーソル（スマホは右ドラッグ）で視界方向を変えられる
   var dx, dy;
   if(isTouch){
     if(aim.touchId !== null){
@@ -6169,7 +6177,7 @@ window.__game2d = {
   colliders: colliders, pallets: pallets, lockers: lockers, windows: windows,
   isPointVisible: isPointVisible, viewParams: viewParams, isInViewCone: isInViewCone, isBrightVisible: isBrightVisible, drawWorld: drawWorld,
   visibilityPolygon: visibilityPolygon, losClearVision: losClearVision,
-  moveVector: moveVector, updateLobby3D: updateLobby3D,
+  moveVector: moveVector, updateLobby3D: updateLobby3D, setupMatch: setupMatch, updateFacing: updateFacing,
   drawLobby2D: drawLobby2D, render2D: render2D, aim: aim,
   showScreen: showScreen, drawHome2D: drawHome2D,
   get homeScreen(){ return homeScreen; },
