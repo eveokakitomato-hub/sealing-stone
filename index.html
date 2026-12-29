@@ -90,6 +90,7 @@
     font-size:13px; white-space:nowrap; text-shadow:0 1px 6px #000; }
   #overlay.waiting3d #netStatus { position:fixed; left:50%; top:80px; transform:translateX(-50%); text-shadow:0 1px 6px #000; }
   #overlay.waiting3d #lobbyList { position:absolute; left:14px; top:104px; min-width:0; width:196px; }
+  #overlay.waiting3d #lobbyList .cpu { color:inherit; }
   #overlay.waiting3d .lobbyRow { font-size:12px; padding:5px 10px; background:rgba(8,11,24,.55); }
   #overlay.waiting3d #roleHead, #overlay.waiting3d #killerHead { position:fixed; left:50%; bottom:124px;
     transform:translateX(-50%); font-size:15px; text-shadow:0 2px 8px #000; white-space:nowrap; }
@@ -3822,19 +3823,19 @@ function renderLobby(){
     var killerChar = !waiting ? '' : '（' + ((NET.faction==='survivor' && killerMember.id!==NET.clientId)
       ? '？？？' : (kd ? kd.name : '？？？')) + '）';
     // 待機画面では左上リストは名前・役職のみ（陣営表記なし）
-    rows += '<div class="lobbyRow">' + (waiting ? '' : '<span class="killerTag">キラー</span> ') +
+    rows += '<div class="lobbyRow"' + (waiting ? ' style="color:#ff5c5c"' : '') + '>' + (waiting ? '' : '<span class="killerTag">キラー</span> ') +
       escapeHtml(killerMember.name) + killerChar + tag(killerMember) + waitTag(killerMember) + '</div>';
   } else {
-    rows += '<div class="lobbyRow">' + (waiting ? '' : '<span class="killerTag">キラー</span> ') + '<span class="cpu">CPU' +
+    rows += '<div class="lobbyRow"' + (waiting ? ' style="color:#ff5c5c"' : '') + '>' + (waiting ? '' : '<span class="killerTag">キラー</span> ') + '<span class="cpu">CPU' +
       (waiting ? '（？？？）' : '') + '</span></div>';
   }
   survivorMembers.forEach(function(m){
     var rd = m.roleId ? roleById(m.roleId) : null;
-    rows += '<div class="lobbyRow">' + (waiting ? '' : 'サバイバー ') + escapeHtml(m.name) +
+    rows += '<div class="lobbyRow"' + (waiting ? ' style="color:#5ce88a"' : '') + '>' + (waiting ? '' : 'サバイバー ') + escapeHtml(m.name) +
       (waiting && rd ? '（' + rd.name + '）' : '') + tag(m) + waitTag(m) + '</div>';
   });
   for(var i=survivorMembers.length;i<4;i++)
-    rows += '<div class="lobbyRow"><span class="cpu">' + (waiting ? 'CPU' : 'サバイバー CPU') + '</span></div>';
+    rows += '<div class="lobbyRow"' + (waiting ? ' style="color:#5ce88a"' : '') + '><span class="cpu">' + (waiting ? 'CPU' : 'サバイバー CPU') + '</span></div>';
   document.getElementById('lobbyList').innerHTML = rows;
   var isHost = room.hostId===NET.clientId;
   var startBtn = document.getElementById('netStartBtn');
