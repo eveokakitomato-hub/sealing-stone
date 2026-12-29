@@ -10,26 +10,6 @@ const MAX_PLAYERS = 5; // キラー1 + サバイバー4
 const ROLE_IDS = ['mage','scout','healer','decoy','thief','miko','hunter','smith'];
 const KILLER_IDS = ['knight','beast','wraith'];
 const CPU_NAMES = ['ユキ','ソラ','レン','ハナ','カイ','ミオ','リン','タク'];
-// サバイバーの見た目パーツ（クライアントの CHAR_PARTS と対応。検証用ホワイトリスト）
-const PART_IDS = {
-  hair: ['long','twin','pony','bob','short','spiky'],
-  hairColor: ['brown','black','blond','pink','blue','green','purple','red','silver','orange'],
-  eyeColor: ['teal','blue','brown','green','pink','purple','red','gold','gray'],
-  skin: ['fair','cream','tan','brown'],
-  outfit: ['dress','robe','shirt','hakama','apron','cloak','hoodie'],
-  outfitColor: ['white','blue','pink','green','orange','purple','red','brown','navy','black'],
-  accessory: ['none','ribbon','flower','cap','hat','nurse','star','headband','feather','cat']
-};
-function sanitizeAppearance(ap) {
-  if (!ap || typeof ap !== 'object') return null;
-  const out = {};
-  let any = false;
-  for (const k of Object.keys(PART_IDS)) {
-    if (typeof ap[k] === 'string' && PART_IDS[k].includes(ap[k])) { out[k] = ap[k]; any = true; }
-  }
-  return any ? out : null;
-}
-
 const server = http.createServer((req, res) => {
   if (req.url === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -61,15 +41,13 @@ function send(ws, obj) {
 function maskedMember(member, viewer, phase) {
   const out = {
     id: member.id, name: member.name, faction: member.faction,
-    roleId: member.roleId, killerId: member.killerId, inLobby: !!member.inLobby,
-    appearance: member.appearance || null
+    roleId: member.roleId, killerId: member.killerId, inLobby: !!member.inLobby
   };
   if (viewer && member.id !== viewer.id) {
     if (phase === 'room') {
       // 部屋画面では陣営だけを見せ、キャラ選択は待機画面まで伏せる。
       out.roleId = null;
       out.killerId = null;
-      out.appearance = null;
     } else if (viewer.faction === 'survivor') {
       // 片方向の秘匿: サバイバーにはキラーの種類を見せない。
       // キラーにはサバイバーの役職が見える（ユーザー訂正仕様）。
@@ -113,7 +91,7 @@ function buildStartConfig(room) {
   const cpuRoles = shuffle(ROLE_IDS.filter(id => usedRoles.indexOf(id) < 0));
   const names = shuffle(CPU_NAMES);
   const survivors = survivorMembers.map(m => ({
-    clientId: m.id, name: m.name, roleId: m.roleId, appearance: m.appearance || null
+    clientId: m.id, name: m.name, roleId: m.roleId
   }));
   let ci = 0;
   while (survivors.length < 4) {
@@ -162,8 +140,7 @@ wss.on('connection', (ws) => {
       room = { code, hostId: clientId, started: false, phase: 'room', members: new Map() };
       room.members.set(clientId, {
         id: clientId, ws, name: sanitizeName(msg.name),
-        faction: 'survivor', roleId: ROLE_IDS.includes(msg.roleId) ? msg.roleId : 'mage', killerId: KILLER_IDS.includes(msg.killerId) ? msg.killerId : 'knight', inLobby: true,
-        appearance: sanitizeAppearance(msg.appearance)
+        faction: 'survivor', roleId: ROLE_IDS.includes(msg.roleId) ? msg.roleId : 'mage', killerId: KILLER_IDS.includes(msg.killerId) ? msg.killerId : 'knight', inLobby: true
       });
       rooms.set(code, room);
       broadcastRoom(room);
@@ -180,8 +157,7 @@ wss.on('connection', (ws) => {
       room = target;
       room.members.set(clientId, {
         id: clientId, ws, name: sanitizeName(msg.name),
-        faction: 'survivor', roleId: ROLE_IDS.includes(msg.roleId) ? msg.roleId : 'mage', killerId: KILLER_IDS.includes(msg.killerId) ? msg.killerId : 'knight', inLobby: true,
-        appearance: sanitizeAppearance(msg.appearance)
+        faction: 'survivor', roleId: ROLE_IDS.includes(msg.roleId) ? msg.roleId : 'mage', killerId: KILLER_IDS.includes(msg.killerId) ? msg.killerId : 'knight', inLobby: true
       });
       broadcastRoom(room);
       return;
@@ -204,7 +180,6 @@ wss.on('connection', (ws) => {
         }
         if (ROLE_IDS.includes(msg.roleId)) me.roleId = msg.roleId;
         if (KILLER_IDS.includes(msg.killerId)) me.killerId = msg.killerId;
-        if ('appearance' in msg) me.appearance = sanitizeAppearance(msg.appearance);
         if (typeof msg.name === 'string') me.name = sanitizeName(msg.name);
         broadcastRoom(room);
         return;
@@ -232,7 +207,6 @@ wss.on('connection', (ws) => {
         }
       }
       me.faction = faction;
-      if ('appearance' in msg) me.appearance = sanitizeAppearance(msg.appearance);
       if (typeof msg.name === 'string') me.name = sanitizeName(msg.name);
       broadcastRoom(room);
       return;
