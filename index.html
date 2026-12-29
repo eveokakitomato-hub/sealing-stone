@@ -130,13 +130,16 @@
   <div class="netPanel" id="lobbyPanel">
     <div>部屋コード</div>
     <div id="roomCodeDisp">-----</div>
-    <div style="display:flex;gap:10px">
+    <h2 id="lobbyTitle">部屋画面</h2>
+    <p id="lobbyDesc" style="margin:0">陣営を選んでください。ホストが待機画面へ進むとキャラ選択になります。</p>
+    <div style="display:flex;gap:10px" id="factionRow">
       <button class="modeBtn sel" id="factionSurvivorBtn">サバイバー</button>
       <button class="modeBtn" id="factionKillerBtn">キラー</button>
     </div>
     <div id="lobbyList"></div>
-    <button class="bigBtn" id="netStartBtn" style="display:none">試合開始（空き枠はCPU）</button>
-    <p id="lobbyWait" style="display:none">ホストの開始を待っています…</p>
+    <button class="bigBtn" id="netStartBtn" style="display:none">待機画面へ進む</button>
+    <button class="netBtn" id="netBackBtn" style="display:none">部屋画面へ戻る</button>
+    <p id="lobbyWait" style="display:none">ホストが待機画面へ進むのを待っています…</p>
   </div>
   <div id="netStatus"></div>
   <p>1対4 非対称対戦<br>
@@ -1892,7 +1895,7 @@ var traps = [];
 var selectedRole = ROLES[0], selectedKiller = KILLERS[0];
 var NET_SERVER = 'wss://sealing-stone.onrender.com';
 var NET = { mode:'solo', ws:null, clientId:null, room:null, faction:'survivor',
-            config:null, snapTimer:0, inputTimer:0, snaps:[], pending:null, inLobby:false };
+            config:null, snapTimer:0, inputTimer:0, snaps:[], pending:null, inLobby:false, phase:null };
 var localIsKiller = false;
 function netSend(obj){ if(NET.ws && NET.ws.readyState===1) NET.ws.send(JSON.stringify(obj)); }
 function netRelay(to, data){ netSend({type:'relay', to:to, data:data}); }
@@ -3122,7 +3125,7 @@ function endMatch(victory, reason){
     '　封印石：' + unsealedCount + ' / ' + NEED + '　キラー：' + killer.name + '</p>' +
     '<table class="resultTable">' + rows + '</table>' +
     (online
-      ? '<button class="bigBtn" id="returnLobbyBtn">待機画面へ</button>'
+      ? '<button class="bigBtn" id="returnLobbyBtn">部屋画面へ</button>'
       : '<button class="bigBtn" onclick="location.reload()">もう一度</button>');
   ov.style.display = 'flex';
   if(online){
@@ -3161,7 +3164,7 @@ function returnToLobby(){
   setModeUI(true);
   syncFactionUI();
   renderLobby();
-  netStatus('待機画面に戻りました。陣営と役職を選び直せます。');
+  netStatus('部屋画面に戻りました。陣営を選び直せます。');
   netSend({type:'returnLobby'});
 }
 function beginMatchUI(){
@@ -3305,21 +3308,25 @@ function setModeUI(online){
   updateSelectVisibility(online);
 }
 function updateSelectVisibility(online){
-  var showRole = !online || NET.faction==='survivor';
-  var showKiller = !online || NET.faction==='killer';
+  // オンラインではキャラ選択は待機画面でのみ表示する（部屋画面は陣営選択のみ）。
+  var waiting = online && NET.inLobby && NET.room && NET.room.phase==='waiting';
+  var showRole = !online || (waiting && NET.faction==='survivor');
+  var showKiller = !online || (waiting && NET.faction==='killer');
   document.getElementById('roleHead').style.display = showRole ? '' : 'none';
   document.getElementById('roleGrid').style.display = showRole ? '' : 'none';
   document.getElementById('killerHead').style.display = showKiller ? '' : 'none';
   document.getElementById('killerGrid').style.display = showKiller ? '' : 'none';
-  document.getElementById('roleHead').textContent = online ? 'サバイバーの役' : 'あなたの役を選ぶ';
-  document.getElementById('killerHead').textContent = 'キラーを選ぶ';
+  document.getElementById('roleHead').textContent = online ? 'サバイバーのキャラを選ぶ' : 'あなたの役を選ぶ';
+  document.getElementById('killerHead').textContent = online ? 'キラーのキャラを選ぶ' : 'キラーを選ぶ';
 }
 document.getElementById('modeSoloBtn').addEventListener('click', function(){ setModeUI(false); });
 document.getElementById('modeOnlineBtn').addEventListener('click', function(){ setModeUI(true); });
 document.getElementById('factionSurvivorBtn').addEventListener('click', function(){
+  if(NET.room && NET.room.phase!=='room') return;
   NET.faction = 'survivor'; syncFactionUI(); netSendSelect();
 });
 document.getElementById('factionKillerBtn').addEventListener('click', function(){
+  if(NET.room && NET.room.phase!=='room') return;
   NET.faction = 'killer'; syncFactionUI(); netSendSelect();
 });
 function syncFactionUI(){
@@ -3374,12 +3381,26 @@ function onNetMessage(msg){
   } else if(msg.type==='error'){
     netStatus(msg.message);
   } else if(msg.type==='room'){
+    var prevPhase = NET.phase;
     NET.room = msg;
+    NET.phase = msg.phase;
     NET.mode = msg.hostId===NET.clientId ? 'host' : 'guest';
     var me = msg.members.filter(function(m){ return m.id===NET.clientId; })[0];
     if(me && me.faction !== NET.faction){ NET.faction = me.faction; syncFactionUI(); }
+    if(me && me.roleId) selectedRole = roleById(me.roleId);
+    if(me && me.killerId){
+      var kd0 = KILLERS.filter(function(k){ return k.id===me.killerId; })[0];
+      if(kd0) selectedKiller = kd0;
+    }
+    syncSelectGrids();
     if(me && !started) NET.inLobby = !!me.inLobby;
-    if(!started && NET.inLobby){ setModeUI(true); renderLobby(); }
+    if(!started && NET.inLobby){
+      setModeUI(true); renderLobby();
+      if(prevPhase !== msg.phase){
+        if(msg.phase==='waiting') netStatus('待機画面です。キャラを選んでください。');
+        else if(msg.phase==='room') netStatus('部屋画面です。陣営を選んでください。');
+      }
+    }
   } else if(msg.type==='start'){
     setupMatch(msg.config);
     beginMatchUI();
@@ -3392,10 +3413,26 @@ function onNetMessage(msg){
     onRelay(msg.from, msg.data);
   }
 }
+function syncSelectGrids(){
+  var rg = document.getElementById('roleGrid');
+  Array.prototype.forEach.call(rg.children, function(c, i){
+    c.classList.toggle('sel', ROLES[i]===selectedRole);
+  });
+  var kg = document.getElementById('killerGrid');
+  Array.prototype.forEach.call(kg.children, function(c, i){
+    c.classList.toggle('sel', KILLERS[i]===selectedKiller);
+  });
+}
 function renderLobby(){
   var room = NET.room;
   if(!room) return;
+  var waiting = room.phase==='waiting';
   document.getElementById('roomCodeDisp').textContent = room.code;
+  document.getElementById('lobbyTitle').textContent = waiting ? '待機画面（キャラ選択）' : '部屋画面';
+  document.getElementById('lobbyDesc').textContent = waiting
+    ? 'キャラを選んでください。ホストが対戦開始を押すと試合が始まります。'
+    : '陣営を選んでください。ホストが待機画面へ進むとキャラ選択になります。';
+  document.getElementById('factionRow').style.display = waiting ? 'none' : 'flex';
   var killerMember = room.members.filter(function(m){ return m.faction==='killer'; })[0];
   var survivorMembers = room.members.filter(function(m){ return m.faction==='survivor'; });
   var rows = '';
@@ -3403,18 +3440,19 @@ function renderLobby(){
   function waitTag(m){ return m.inLobby ? '' : ' <span class="cpu">（結果画面）</span>'; }
   if(killerMember){
     var kd = KILLERS.filter(function(k){ return k.id===killerMember.killerId; })[0];
-    // サバイバーにはキラー種を見せない。自分の選択だけは見える。
-    var killerLabel = (NET.faction==='survivor' && killerMember.id!==NET.clientId)
-      ? '？？？' : (kd ? kd.name : '？？？');
+    // 部屋画面ではキャラを出さない。待機画面ではサバイバーにキラー種を見せない。
+    var killerChar = !waiting ? '' : '（' + ((NET.faction==='survivor' && killerMember.id!==NET.clientId)
+      ? '？？？' : (kd ? kd.name : '？？？')) + '）';
     rows += '<div class="lobbyRow"><span class="killerTag">キラー</span> ' +
-      escapeHtml(killerMember.name) + '（' + killerLabel + '）' + tag(killerMember) + waitTag(killerMember) + '</div>';
+      escapeHtml(killerMember.name) + killerChar + tag(killerMember) + waitTag(killerMember) + '</div>';
   } else {
-    rows += '<div class="lobbyRow"><span class="killerTag">キラー</span> <span class="cpu">CPU（？？？）</span></div>';
+    rows += '<div class="lobbyRow"><span class="killerTag">キラー</span> <span class="cpu">CPU' +
+      (waiting ? '（？？？）' : '') + '</span></div>';
   }
   survivorMembers.forEach(function(m){
-    var rd = roleById(m.roleId);
+    var rd = m.roleId ? roleById(m.roleId) : null;
     rows += '<div class="lobbyRow">サバイバー ' + escapeHtml(m.name) +
-      '（' + rd.name + '）' + tag(m) + waitTag(m) + '</div>';
+      (waiting && rd ? '（' + rd.name + '）' : '') + tag(m) + waitTag(m) + '</div>';
   });
   for(var i=survivorMembers.length;i<4;i++)
     rows += '<div class="lobbyRow"><span class="cpu">サバイバー CPU</span></div>';
@@ -3423,12 +3461,15 @@ function renderLobby(){
   var startBtn = document.getElementById('netStartBtn');
   startBtn.style.display = isHost ? '' : 'none';
   startBtn.disabled = !room.allInLobby;
-  startBtn.textContent = room.allInLobby
-    ? '試合開始（空き枠はCPU）' : '全員が待機画面に戻るのを待っています…';
+  startBtn.textContent = !room.allInLobby
+    ? '全員が部屋画面に戻るのを待っています…'
+    : waiting ? '対戦開始（空き枠はCPU）' : '待機画面へ進む';
+  document.getElementById('netBackBtn').style.display = (isHost && waiting) ? '' : 'none';
   var waitEl = document.getElementById('lobbyWait');
   waitEl.style.display = isHost ? 'none' : '';
-  waitEl.textContent = room.allInLobby
-    ? 'ホストの開始を待っています…' : '全員が待機画面に戻るのを待っています…';
+  waitEl.textContent = !room.allInLobby
+    ? '全員が部屋画面に戻るのを待っています…'
+    : waiting ? 'ホストの対戦開始を待っています…' : 'ホストが待機画面へ進むのを待っています…';
   updateSelectVisibility(true);
 }
 function escapeHtml(s){
@@ -3438,7 +3479,12 @@ function escapeHtml(s){
 }
 document.getElementById('netStartBtn').addEventListener('click', function(){
   if(!NET.room || NET.room.hostId!==NET.clientId || !NET.room.allInLobby) return;
-  netSend({type:'start'});
+  if(NET.room.phase==='room') netSend({type:'advance'});
+  else if(NET.room.phase==='waiting') netSend({type:'start'});
+});
+document.getElementById('netBackBtn').addEventListener('click', function(){
+  if(!NET.room || NET.room.hostId!==NET.clientId || NET.room.phase!=='waiting') return;
+  netSend({type:'backToRoom'});
 });
 function showNetDisconnect(message){
   ended = true;
