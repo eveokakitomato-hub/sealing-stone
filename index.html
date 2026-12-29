@@ -6423,6 +6423,55 @@ function drawMaps(t){
   drawMapCanvas(document.getElementById('minimap'), false, t);
   if(bigMapOpen) drawMapCanvas(document.getElementById('bigMap'), true, t);
 }
+// サバイバー向け: 一番近い未解除の封印石（未発見含む）の方向を画面端に矢印で示す。
+// 仮決め: ゲート開放後は一番近い脱出ゲートの方向に切り替える。
+// 見た目は金色矢印＋青い菱形（解除中表示の青矢印＋紫菱形、吊られ表示の赤矢印＋！と区別）。
+function drawNearestStoneIndicator(ctx, w, h, t){
+  if(localIsKiller || !started || ended || !player || !isActive(player)) return;
+  var target = null, bestD = 1e9;
+  var pool = gateOpen ? gates : stones.filter(function(st){ return !st.done; });
+  pool.forEach(function(o){
+    var d = dist2d(player.x, player.z, o.x, o.z);
+    if(d < bestD){ bestD = d; target = o; }
+  });
+  if(!target || bestD < 0.5) return;
+  var cx = w/2, cy = h/2;
+  var radius = Math.min(w, h)/2 - 54;
+  if(radius < 60) radius = 60;
+  var dx = target.x - player.x, dz = target.z - player.z;
+  var ux = dx/bestD, uy = dz/bestD;
+  var px = cx + ux*radius, py = cy + uy*radius;
+  var ang = Math.atan2(uy, ux);
+  var pulse = 0.72 + Math.sin(t*6)*0.28;
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(ang);
+  ctx.globalAlpha = pulse;
+  ctx.beginPath();
+  ctx.moveTo(20, 0); ctx.lineTo(2, -11); ctx.lineTo(6, 0); ctx.lineTo(2, 11);
+  ctx.closePath();
+  ctx.fillStyle = '#ffd166';
+  ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 12;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(6,8,16,.85)'; ctx.lineWidth = 1.6; ctx.stroke();
+  if(gateOpen){
+    ctx.rotate(-ang);
+    ctx.font = 'bold 13px "Hiragino Sans","Noto Sans JP",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(6,8,16,.9)';
+    ctx.strokeText('脱出', -16, 0);
+    ctx.fillStyle = '#ffd98a';
+    ctx.fillText('脱出', -16, 0);
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(-8, -9); ctx.lineTo(-1, 0); ctx.lineTo(-8, 9); ctx.lineTo(-15, 0);
+    ctx.closePath();
+    ctx.fillStyle = '#6ea8ff'; ctx.fill();
+    ctx.strokeStyle = 'rgba(6,8,16,.85)'; ctx.stroke();
+  }
+  ctx.restore();
+}
 // 吊られているサバイバーの方向を画面端に矢印で示す（キラー・サバイバー両陣営）
 // 解除中封印石の表示（青矢印＋紫の菱形）と区別するため、赤矢印＋！にする
 function drawHookedIndicators(ctx, w, h, t){
@@ -6570,6 +6619,7 @@ function render2D(t, dt){
   drawMaps(t);
   drawUnsealIndicators(ctx, w, h, t);
   drawHookedIndicators(ctx, w, h, t);
+  drawNearestStoneIndicator(ctx, w, h, t);
   // カーソル位置の照準リング（PC）
   if(!isTouch && !ended){
     ctx.strokeStyle = 'rgba(255,255,255,.55)';
@@ -7014,7 +7064,8 @@ window.__game2d = {
   get localIsKiller(){ return localIsKiller; },
   NET: NET, beginMatchUI: beginMatchUI, updateHud: updateHud, updateMapVisibility: updateMapVisibility,
   get unsealActiveAt(){ return unsealActiveAt; }, drawUnsealIndicators: drawUnsealIndicators,
-  stonePctVisible: stonePctVisible, drawHookedIndicators: drawHookedIndicators
+  stonePctVisible: stonePctVisible, drawHookedIndicators: drawHookedIndicators,
+  drawNearestStoneIndicator: drawNearestStoneIndicator
 };
 animate();
 })();
