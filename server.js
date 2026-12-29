@@ -39,15 +39,21 @@ function send(ws, obj) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
 }
 
-function maskedMember(member, viewer) {
+function maskedMember(member, viewer, phase) {
   const out = {
     id: member.id, name: member.name, faction: member.faction,
     roleId: member.roleId, killerId: member.killerId, inLobby: !!member.inLobby
   };
-  // 片方向の秘匿: サバイバーにはキラーの種類を見せない。
-  // キラーにはサバイバーの役職が見える（ユーザー訂正仕様）。
-  if (viewer && viewer.faction === 'survivor' && member.id !== viewer.id) {
-    out.killerId = null;
+  if (viewer && member.id !== viewer.id) {
+    if (phase === 'room') {
+      // 部屋画面では陣営だけを見せ、キャラ選択は待機画面まで伏せる。
+      out.roleId = null;
+      out.killerId = null;
+    } else if (viewer.faction === 'survivor') {
+      // 片方向の秘匿: サバイバーにはキラーの種類を見せない。
+      // キラーにはサバイバーの役職が見える（ユーザー訂正仕様）。
+      out.killerId = null;
+    }
   }
   return out;
 }
@@ -60,7 +66,8 @@ function roomStateFor(room, viewer) {
     started: room.started,
     phase: room.phase,
     allInLobby: Array.from(room.members.values()).every(m => m.inLobby),
-    members: Array.from(room.members.values()).map(m => maskedMember(m, viewer))
+    allInRoom: Array.from(room.members.values()).every(m => m.inLobby),
+    members: Array.from(room.members.values()).map(m => maskedMember(m, viewer, room.phase))
   };
 }
 
@@ -131,7 +138,7 @@ wss.on('connection', (ws) => {
       if (room) return;
       const code = makeRoomCode();
       if (!code) { send(ws, { type: 'error', message: '部屋を作れませんでした' }); return; }
-      room = { code, hostId: clientId, started: false, phase: 'lobby', members: new Map() };
+      room = { code, hostId: clientId, started: false, phase: 'room', members: new Map() };
       room.members.set(clientId, {
         id: clientId, ws, name: sanitizeName(msg.name),
         faction: 'survivor', roleId: ROLE_IDS.includes(msg.roleId) ? msg.roleId : 'mage', killerId: KILLER_IDS.includes(msg.killerId) ? msg.killerId : 'knight', inLobby: true
@@ -146,7 +153,7 @@ wss.on('connection', (ws) => {
       const code = String(msg.code || '').trim().toUpperCase();
       const target = rooms.get(code);
       if (!target) { send(ws, { type: 'error', message: 'その部屋コードの部屋が見つかりません' }); return; }
-      if (target.phase === 'playing') { send(ws, { type: 'error', message: 'その試合はもう始まっています' }); return; }
+      if (target.phase === 'playing' || target.phase === 'results') { send(ws, { type: 'error', message: 'その試合はもう始まっています' }); return; }
       if (target.members.size >= MAX_PLAYERS) { send(ws, { type: 'error', message: '部屋が満員です（最大5人）' }); return; }
       room = target;
       room.members.set(clientId, {
@@ -163,6 +170,22 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'select') {
       if (!me.inLobby) return;
+      if (room.phase !== 'room' && room.phase !== 'waiting') return;
+      if (room.phase === 'waiting') {
+        // 待機画面では陣営は固定し、キャラ選択だけを受け付ける。
+        const faction = msg.faction === 'killer' ? 'killer' : 'survivor';
+        if (faction !== me.faction) {
+          send(ws, { type: 'error', message: '待機画面では陣営を変更できません' });
+          broadcastRoom(room);
+          return;
+        }
+        if (ROLE_IDS.includes(msg.roleId)) me.roleId = msg.roleId;
+        if (KILLER_IDS.includes(msg.killerId)) me.killerId = msg.killerId;
+        if (typeof msg.name === 'string') me.name = sanitizeName(msg.name);
+        broadcastRoom(room);
+        return;
+      }
+      // 部屋画面では陣営選択だけを受け付け、キャラはまだ変更しない。
       const faction = msg.faction === 'killer' ? 'killer' : 'survivor';
       if (faction === 'killer') {
         // キラー枠は1人だけ
@@ -185,17 +208,41 @@ wss.on('connection', (ws) => {
         }
       }
       me.faction = faction;
-      if (ROLE_IDS.includes(msg.roleId)) me.roleId = msg.roleId;
-      if (KILLER_IDS.includes(msg.killerId)) me.killerId = msg.killerId;
       if (typeof msg.name === 'string') me.name = sanitizeName(msg.name);
+      broadcastRoom(room);
+      return;
+    }
+
+    if (msg.type === 'advance') {
+      // 部屋画面（陣営選択）→ 待機画面（キャラ選択）。キラー枠が
+      // 空いていても進んでよい（その場合はCPUキラー）。
+      if (clientId !== room.hostId || room.phase !== 'room') return;
+      if (!Array.from(room.members.values()).every(m => m.inLobby)) {
+        send(ws, { type: 'error', message: '全員が部屋画面に戻るまで進めません' });
+        broadcastRoom(room);
+        return;
+      }
+      room.phase = 'waiting';
+      broadcastRoom(room);
+      return;
+    }
+
+    if (msg.type === 'backToRoom') {
+      if (clientId !== room.hostId || room.phase !== 'waiting') return;
+      room.phase = 'room';
       broadcastRoom(room);
       return;
     }
 
     if (msg.type === 'start') {
       if (clientId !== room.hostId || room.phase === 'playing') return;
+      if (room.phase !== 'waiting') {
+        send(ws, { type: 'error', message: '先に待機画面へ進んでください' });
+        broadcastRoom(room);
+        return;
+      }
       if (!Array.from(room.members.values()).every(m => m.inLobby)) {
-        send(ws, { type: 'error', message: '全員が待機画面に戻るまで開始できません' });
+        send(ws, { type: 'error', message: '全員が部屋画面に戻るまで開始できません' });
         broadcastRoom(room);
         return;
       }
@@ -223,14 +270,15 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'returnLobby') {
-      if (room.phase === 'lobby') { me.inLobby = true; broadcastRoom(room); return; }
-      // 結果画面から部屋を抜けずに待機画面へ戻る。ホストの終了通知と
+      if (room.phase === 'room') { me.inLobby = true; broadcastRoom(room); return; }
+      if (room.phase === 'waiting') { broadcastRoom(room); return; }
+      // 結果画面から部屋を抜けずに部屋画面へ戻る。ホストの終了通知と
       // 前後してもよいよう、playing 中の returnLobby も結果フェーズとして扱う。
       room.phase = 'results';
       me.inLobby = true;
       if (Array.from(room.members.values()).every(m => m.inLobby)) {
         room.started = false;
-        room.phase = 'lobby';
+        room.phase = 'room';
       }
       broadcastRoom(room);
       return;
@@ -263,12 +311,12 @@ wss.on('connection', (ws) => {
       if (host) send(host.ws, { type: 'peerLeft', clientId });
       if (room.members.size === 0) rooms.delete(room.code);
       else {
-        // 結果画面で切断した人は待機画面では空き枠（CPU）として扱い、
-        // 残り全員が戻っていれば次の試合を開始できる状態にする。
+        // 結果画面で切断した人は部屋画面では空き枠（CPU）として扱い、
+        // 残り全員が戻っていれば待機画面へ進める状態にする。
         if (room.phase === 'results' &&
             Array.from(room.members.values()).every(m => m.inLobby)) {
           room.started = false;
-          room.phase = 'lobby';
+          room.phase = 'room';
         }
         broadcastRoom(room);
       }
