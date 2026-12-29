@@ -5926,7 +5926,7 @@ function drawCharacters(ctx, t, scale, toScreen, vp, labels){
           cs.name + '（' + crole.name + '）', cs===player ? '#ffd98a' : '#ffb3b3']);
       }
       var kLabel = localIsKiller
-        ? k.name + '（' + KILLERS[k.type].name + '）'
+        ? k.name + '（' + (KILLERS.filter(function(kk){ return kk.id===k.type; })[0] || {}).name + '）'
         : k.name + '（？？？）';
       labels.push([p2[0], p2[1] + hPx2*0.32 - hPx2*1.3, kLabel, '#ff8a8a']);
     }
@@ -6106,7 +6106,7 @@ function drawLobby2D(ctx, w, h, t){
       ring: kk.isMe, ringColor:'rgba(255,217,138,.95)'
     });
     drawLabel(ctx, X(13.2), Y(6.55) - 2.5*u*1.24,
-      kk.name + '（' + (kk.showType ? KILLERS[kk.type].name : '？？？') + '）',
+      kk.name + '（' + (kk.showType ? (KILLERS.filter(function(k2){ return k2.id===kk.type; })[0] || {}).name : '？？？') + '）',
       kk.isMe ? '#ffd98a' : '#ff8a8a', u*1.15);
   }
   // サバイバー（テーブル越しに座る）
@@ -6423,7 +6423,15 @@ function drawMaps(t){
   drawMapCanvas(document.getElementById('minimap'), false, t);
   if(bigMapOpen) drawMapCanvas(document.getElementById('bigMap'), true, t);
 }
+// 対象がカメラの表示範囲（画面内）に入っているか。影の中でも画面内ならtrue。
+function isOnScreen(wx, wz, w, h){
+  if(!cam2d.init || !cam2d.scale) return false;
+  var sx = (wx - cam2d.x) * cam2d.scale + w/2;
+  var sy = (wz - cam2d.z) * cam2d.scale + h/2;
+  return sx >= 0 && sx <= w && sy >= 0 && sy <= h;
+}
 // サバイバー向け: 一番近い未解除の封印石（未発見含む）の方向を画面端に矢印で示す。
+// 対象が画面内に入ったら矢印は消す（画面外に出たら再び表示）。
 // 仮決め: ゲート開放後は一番近い脱出ゲートの方向に切り替える。
 // 見た目は金色矢印＋青い菱形（解除中表示の青矢印＋紫菱形、吊られ表示の赤矢印＋！と区別）。
 function drawNearestStoneIndicator(ctx, w, h, t){
@@ -6435,6 +6443,7 @@ function drawNearestStoneIndicator(ctx, w, h, t){
     if(d < bestD){ bestD = d; target = o; }
   });
   if(!target || bestD < 0.5) return;
+  if(isOnScreen(target.x, target.z, w, h)) return; // 画面内なら矢印を消す
   var cx = w/2, cy = h/2;
   var radius = Math.min(w, h)/2 - 54;
   if(radius < 60) radius = 60;
@@ -6484,6 +6493,7 @@ function drawHookedIndicators(ctx, w, h, t){
     var dx = s.x - player.x, dz = s.z - player.z;
     var d = Math.hypot(dx, dz);
     if(d < 0.5) return;
+    if(isOnScreen(s.x, s.z, w, h)) return; // 画面内なら矢印を消す
     var ux = dx/d, uy = dz/d;
     var px = cx + ux*radius, py = cy + uy*radius;
     var ang = Math.atan2(uy, ux);
@@ -6523,6 +6533,7 @@ function drawUnsealIndicators(ctx, w, h, t){
     var dx = st.x - player.x, dz = st.z - player.z;
     var d = Math.hypot(dx, dz);
     if(d < 0.5) return;
+    if(isOnScreen(st.x, st.z, w, h)) return; // 画面内なら矢印を消す
     var ux = dx/d, uy = dz/d; // 画面座標: +x=右, +z=下
     var px = cx + ux*radius, py = cy + uy*radius;
     var ang = Math.atan2(uy, ux);
