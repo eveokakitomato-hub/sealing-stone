@@ -3821,19 +3821,20 @@ function renderLobby(){
     // 部屋画面ではキャラを出さない。待機画面ではサバイバーにキラー種を見せない。
     var killerChar = !waiting ? '' : '（' + ((NET.faction==='survivor' && killerMember.id!==NET.clientId)
       ? '？？？' : (kd ? kd.name : '？？？')) + '）';
-    rows += '<div class="lobbyRow"><span class="killerTag">キラー</span> ' +
+    // 待機画面では左上リストは名前・役職のみ（陣営表記なし）
+    rows += '<div class="lobbyRow">' + (waiting ? '' : '<span class="killerTag">キラー</span> ') +
       escapeHtml(killerMember.name) + killerChar + tag(killerMember) + waitTag(killerMember) + '</div>';
   } else {
-    rows += '<div class="lobbyRow"><span class="killerTag">キラー</span> <span class="cpu">CPU' +
+    rows += '<div class="lobbyRow">' + (waiting ? '' : '<span class="killerTag">キラー</span> ') + '<span class="cpu">CPU' +
       (waiting ? '（？？？）' : '') + '</span></div>';
   }
   survivorMembers.forEach(function(m){
     var rd = m.roleId ? roleById(m.roleId) : null;
-    rows += '<div class="lobbyRow">サバイバー ' + escapeHtml(m.name) +
+    rows += '<div class="lobbyRow">' + (waiting ? '' : 'サバイバー ') + escapeHtml(m.name) +
       (waiting && rd ? '（' + rd.name + '）' : '') + tag(m) + waitTag(m) + '</div>';
   });
   for(var i=survivorMembers.length;i<4;i++)
-    rows += '<div class="lobbyRow"><span class="cpu">サバイバー CPU</span></div>';
+    rows += '<div class="lobbyRow"><span class="cpu">' + (waiting ? 'CPU' : 'サバイバー CPU') + '</span></div>';
   document.getElementById('lobbyList').innerHTML = rows;
   var isHost = room.hostId===NET.clientId;
   var startBtn = document.getElementById('netStartBtn');
