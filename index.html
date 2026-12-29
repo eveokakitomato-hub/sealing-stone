@@ -532,7 +532,8 @@ var CFG = {
   viewConeDeg: 110,         // 視野角（度・仮値）
   viewNearRadius: 2,        // 周囲の小円視界の半径（仮値）
   viewLockerRadius: 6,      // ロッカー内の視界半径（仮値）
-  viewShadowAlpha: 0.72     // 影（視界外）の暗さ。オブジェクトは半透明に見える
+  viewShadowAlpha: 0.72,    // 影（視界外）の暗さ。オブジェクトは半透明に見える
+  stonePctRange: 4          // 封印石の進行％・リングが見える距離（m・仮値）
 };
 
 var ROLES = [
@@ -5682,8 +5683,8 @@ function drawGatesHooksStones(ctx, t, scale, toScreen, viewL, viewR, viewT, view
     ctx.lineTo(-0.24*scale, cy);
     ctx.closePath(); ctx.fill();
     ctx.shadowBlur = 0;
-    // 進行リング
-    if(!st.done && st.progress > 0){
+    // 進行リング＋％（近づいたときだけ表示）
+    if(!st.done && st.progress > 0 && stonePctVisible(st)){
       ctx.strokeStyle = 'rgba(255,255,255,.25)';
       ctx.lineWidth = Math.max(3, scale*0.11);
       ctx.beginPath(); ctx.arc(0, 0, 1.7*scale, 0, Math.PI*2); ctx.stroke();
@@ -6199,6 +6200,10 @@ var discoveredStones = {}; // index -> true（自分の発見状態。オンラ�
 var unsealActiveAt = {}; // index -> 最後に解除作業中だった時刻（キラー向け方向表示用）
 // 発見判定（仮決め）: 自分の視界内（扇形＋遮蔽なし）に入った封印石を発見として記録し、
 // 以後マップに表示し続ける。試合ごとにリセット。サバイバー・キラー共通。
+// 封印石の進行％・リングは近づいたときだけ見える
+function stonePctVisible(st){
+  return !!player && dist2d(player.x, player.z, st.x, st.z) <= CFG.stonePctRange;
+}
 function updateStoneDiscovery(vp){
   if(!vp || !started || ended) return;
   stones.forEach(function(st, idx){
@@ -6346,7 +6351,7 @@ function drawMapCanvas(cv, big, t){
       ctx.beginPath();
       ctx.moveTo(-mr*0.42, 0); ctx.lineTo(-mr*0.12, mr*0.42); ctx.lineTo(mr*0.48, -mr*0.45);
       ctx.stroke();
-    } else if(st.progress > 0){
+    } else if(st.progress > 0 && stonePctVisible(st)){
       ctx.strokeStyle = '#b18cff'; ctx.lineWidth = big ? 3 : 2.2; ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.arc(0, 0, mr*1.55, -Math.PI/2, -Math.PI/2 + Math.PI*2*Math.min(1, st.progress/100));
@@ -6944,7 +6949,8 @@ window.__game2d = {
   updateStoneDiscovery: updateStoneDiscovery, drawMapCanvas: drawMapCanvas,
   get localIsKiller(){ return localIsKiller; },
   NET: NET, beginMatchUI: beginMatchUI, updateHud: updateHud, updateMapVisibility: updateMapVisibility,
-  get unsealActiveAt(){ return unsealActiveAt; }, drawUnsealIndicators: drawUnsealIndicators
+  get unsealActiveAt(){ return unsealActiveAt; }, drawUnsealIndicators: drawUnsealIndicators,
+  stonePctVisible: stonePctVisible
 };
 animate();
 })();
