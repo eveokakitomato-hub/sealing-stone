@@ -74,6 +74,55 @@
     padding:8px 14px; color:#dfe6ff; font-size:15px; font-weight:700; text-align:left; }
   .lobbyRow .cpu { color:#8a93ad; } .lobbyRow .killerTag { color:#ff9a9a; } .lobbyRow .meTag { color:#ffd98a; }
   #roomCodeDisp { font-size:26px; font-weight:800; letter-spacing:.3em; color:#ffd98a; }
+  /* 待機画面（3Dロビー）: 背景の3Dシーンを見せ、UIは上下に寄せる */
+  body.waiting3d #hud, body.waiting3d #partyHud { display:none !important; }
+  #overlay.waiting3d { background:linear-gradient(180deg, rgba(5,8,18,.78), rgba(5,8,18,0) 27%, rgba(5,8,18,0) 52%, rgba(5,8,18,.88));
+    overflow:hidden; padding:0; pointer-events:none; }
+  #overlay.waiting3d button, #overlay.waiting3d input { pointer-events:auto; }
+  #overlay.waiting3d h1, #overlay.waiting3d #modeRow, #overlay.waiting3d #gameDesc,
+  #overlay.waiting3d #controlsText, #overlay.waiting3d #startBtn, #overlay.waiting3d #netPanel { display:none !important; }
+  #overlay.waiting3d #lobbyPanel { position:fixed; inset:0; pointer-events:none; }
+  #overlay.waiting3d #roomCodeLabel { position:absolute; left:16px; top:12px; font-size:12px; color:#a9b8e4; letter-spacing:.15em; }
+  #overlay.waiting3d #roomCodeDisp { position:absolute; left:16px; top:30px; font-size:24px; text-shadow:0 2px 8px #000; }
+  #overlay.waiting3d #lobbyTitle { position:absolute; left:50%; top:14px; transform:translateX(-50%);
+    font-size:26px; letter-spacing:.18em; text-shadow:0 2px 10px #000; white-space:nowrap; }
+  #overlay.waiting3d #lobbyDesc { position:absolute; left:50%; top:54px; transform:translateX(-50%);
+    font-size:13px; white-space:nowrap; text-shadow:0 1px 6px #000; }
+  #overlay.waiting3d #netStatus { position:fixed; left:50%; top:80px; transform:translateX(-50%); text-shadow:0 1px 6px #000; }
+  #overlay.waiting3d #lobbyList { position:absolute; left:14px; top:104px; min-width:0; width:196px; }
+  #overlay.waiting3d .lobbyRow { font-size:12px; padding:5px 10px; background:rgba(8,11,24,.55); }
+  #overlay.waiting3d #roleHead, #overlay.waiting3d #killerHead { position:fixed; left:50%; bottom:124px;
+    transform:translateX(-50%); font-size:15px; text-shadow:0 2px 8px #000; white-space:nowrap; }
+  #overlay.waiting3d .selGrid { position:fixed; left:50%; bottom:16px; transform:translateX(-50%);
+    width:min(97vw,1000px); max-width:none; flex-wrap:nowrap; justify-content:safe center;
+    overflow-x:auto; overflow-y:hidden; padding:12px 6px 6px; scrollbar-width:none; }
+  #overlay.waiting3d .selGrid::-webkit-scrollbar { display:none; }
+  #overlay.waiting3d .selBtn { flex:0 0 124px; min-height:88px; text-align:center; font-size:16px;
+    background:rgba(16,22,44,.78); backdrop-filter:blur(3px); transition:transform .15s, border-color .15s, background .15s; }
+  #overlay.waiting3d .selBtn small { font-size:10.5px; line-height:1.4; margin-top:4px; }
+  #overlay.waiting3d .selBtn.sel { transform:translateY(-9px) scale(1.05); background:rgba(96,76,40,.88);
+    box-shadow:0 10px 26px rgba(0,0,0,.55), 0 0 0 1px rgba(255,217,138,.5); }
+  #overlay.waiting3d #netStartBtn { position:absolute; right:18px; bottom:136px; margin:0; padding:14px 30px;
+    box-shadow:0 8px 24px rgba(0,0,0,.5); }
+  #overlay.waiting3d #netStartBtn:disabled { opacity:.45; }
+  #overlay.waiting3d #netBackBtn { position:absolute; left:18px; bottom:136px; }
+  #overlay.waiting3d #lobbyWait { position:absolute; left:50%; bottom:140px; transform:translateX(-50%);
+    white-space:nowrap; text-shadow:0 1px 6px #000; }
+  @media (max-width:640px){
+    #overlay.waiting3d #lobbyTitle { font-size:19px; top:10px; }
+    #overlay.waiting3d #lobbyDesc { font-size:11px; top:40px; }
+    #overlay.waiting3d #netStatus { top:60px; font-size:12px; width:92vw; }
+    #overlay.waiting3d #roomCodeLabel { left:10px; top:8px; }
+    #overlay.waiting3d #roomCodeDisp { left:10px; top:24px; font-size:17px; }
+    #overlay.waiting3d #lobbyList { left:8px; top:64px; width:128px; }
+    #overlay.waiting3d .lobbyRow { font-size:10px; padding:3px 7px; }
+    #overlay.waiting3d #roleHead, #overlay.waiting3d #killerHead { bottom:106px; font-size:13px; }
+    #overlay.waiting3d .selGrid { bottom:10px; }
+    #overlay.waiting3d .selBtn { flex-basis:98px; min-height:78px; font-size:14px; padding:8px 7px; }
+    #overlay.waiting3d #netStartBtn { right:10px; bottom:120px; padding:11px 18px; font-size:15px; }
+    #overlay.waiting3d #netBackBtn { left:10px; bottom:120px; padding:9px 14px; font-size:13px; }
+    #overlay.waiting3d #lobbyWait { bottom:124px; font-size:12px; }
+  }
 </style>
 </head>
 <body>
@@ -115,7 +164,7 @@
 <div id="resultOverlay" style="display:none;justify-content:center"></div>
 <div id="overlay">
   <h1>封印石</h1>
-  <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+  <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center" id="modeRow">
     <button class="modeBtn sel" id="modeSoloBtn">1人で遊ぶ（CPU戦）</button>
     <button class="modeBtn" id="modeOnlineBtn">オンライン</button>
   </div>
@@ -128,7 +177,7 @@
     </div>
   </div>
   <div class="netPanel" id="lobbyPanel">
-    <div>部屋コード</div>
+    <div id="roomCodeLabel">部屋コード</div>
     <div id="roomCodeDisp">-----</div>
     <h2 id="lobbyTitle">部屋画面</h2>
     <p id="lobbyDesc" style="margin:0">陣営を選んでください。ホストが待機画面へ進むとキャラ選択になります。</p>
@@ -142,7 +191,7 @@
     <p id="lobbyWait" style="display:none">ホストが待機画面へ進むのを待っています…</p>
   </div>
   <div id="netStatus"></div>
-  <p>1対4 非対称対戦<br>
+  <p id="gameDesc">1対4 非対称対戦<br>
   舞台は廃校（ミッドウィッチ小学校風の校舎）。仲間3人と協力して封印石を5個解き、校舎の両端の脱出ゲートから逃げよう。<br>
   キラーに2回攻撃されるとダウンして這いずり移動になる。担がれてフックに吊るされる前に、仲間に起こしてもらおう。担がれたらA/D連打でもがいて脱出できる。</p>
   <h2 id="roleHead">あなたの役を選ぶ</h2>
@@ -248,6 +297,7 @@ document.getElementById('game').appendChild(renderer.domElement);
 addEventListener('resize', function(){
   camera.aspect = innerWidth/innerHeight;
   camera.updateProjectionMatrix();
+  if(lobbyCamera){ lobbyCamera.aspect = innerWidth/innerHeight; lobbyCamera.updateProjectionMatrix(); }
   renderer.setSize(innerWidth, innerHeight);
 });
 scene.add(new THREE.HemisphereLight(0x9aa8c8, 0x2a2118, 0.62));
@@ -1166,6 +1216,323 @@ function killerMesh(type){
   return parts;
 }
 
+// ---------- waiting lobby 3D scene （第五人格/DbD風ロビー） ----------
+// 待機画面専用の別シーン。サバイバー4人が長机に着席し、キラーは少し
+// 離れた台座に立つ。キャラ選択が変わると見た目がその場で切り替わる。
+var lobbyScene = null, lobbyCamera = null, lobbyFlames = [], lobbySlots = null;
+function isWaitingLobby(){
+  return !!(NET && NET.inLobby && NET.room && NET.room.phase==='waiting' && !started);
+}
+function syncWaitingClass(){
+  var w = isWaitingLobby();
+  document.body.classList.toggle('waiting3d', w);
+  document.getElementById('overlay').classList.toggle('waiting3d', w);
+  return w;
+}
+function lobbyLabel(text, colorCss){
+  var c = document.createElement('canvas'); c.width = 512; c.height = 96;
+  var g = c.getContext('2d');
+  var size = text.length > 14 ? 34 : text.length > 10 ? 42 : 50;
+  g.font = 'bold ' + size + 'px "Hiragino Sans","Noto Sans JP",sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(0,0,0,.95)'; g.shadowBlur = 10;
+  g.fillStyle = colorCss || '#ffffff';
+  g.fillText(text, 256, 50);
+  var tex = new THREE.CanvasTexture(c);
+  var spr = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false}));
+  spr.scale.set(2.7, 0.51, 1);
+  return spr;
+}
+function addRoleProps(mesh, role){
+  var grp = mesh.grp;
+  function box(w,h,d,color,x,y,z,rx,rz,emissive){
+    var m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),
+      new THREE.MeshLambertMaterial({color:color, emissive:emissive||0x000000,
+        emissiveIntensity:emissive?0.8:0}));
+    m.position.set(x,y,z);
+    if(rx) m.rotation.x = rx;
+    if(rz) m.rotation.z = rz;
+    grp.add(m);
+    return m;
+  }
+  function ball(r,color,x,y,z,emissive){
+    var m = new THREE.Mesh(new THREE.SphereGeometry(r,12,10),
+      new THREE.MeshLambertMaterial({color:color, emissive:emissive||0x000000,
+        emissiveIntensity:emissive?1.0:0}));
+    m.position.set(x,y,z);
+    grp.add(m);
+    return m;
+  }
+  if(role.id==='mage'){
+    // 杖と光る宝玉
+    var staff = new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.045,1.9,8),
+      new THREE.MeshLambertMaterial({color:0x5a4028}));
+    staff.position.set(0.58,1.05,0.22); staff.rotation.z = -0.1; grp.add(staff);
+    ball(0.13,0x9fc0ff,0.68,2.05,0.22,0x6ea8ff);
+  } else if(role.id==='scout'){
+    // 帽子とリュック
+    var cap = new THREE.Mesh(new THREE.CylinderGeometry(0.30,0.33,0.16,12),
+      new THREE.MeshLambertMaterial({color:0x2e7a52}));
+    cap.position.y = 2.06; grp.add(cap);
+    box(0.42,0.06,0.34,0x2e7a52,0,1.99,0.34);
+    box(0.5,0.62,0.26,0x6a7a3a,0,1.15,-0.42);
+  } else if(role.id==='healer'){
+    // 胸の十字と救急鞄
+    box(0.34,0.12,0.05,0xffffff,0,1.32,0.40);
+    box(0.12,0.34,0.05,0xffffff,0,1.32,0.41);
+    box(0.44,0.34,0.2,0xf2f2f2,-0.58,0.72,0.18);
+    box(0.2,0.07,0.04,0xff5c7a,-0.58,0.72,0.30);
+    box(0.07,0.2,0.04,0xff5c7a,-0.58,0.72,0.31);
+  } else if(role.id==='decoy'){
+    // 旗と足元の罠
+    var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,1.7,8),
+      new THREE.MeshLambertMaterial({color:0x8a6a44}));
+    pole.position.set(-0.55,1.15,-0.15); grp.add(pole);
+    box(0.55,0.36,0.04,0xff8a3c,-0.27,1.78,-0.15);
+    var trap = new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.38,0.12,14),
+      new THREE.MeshLambertMaterial({color:0x3a4152}));
+    trap.position.set(0.45,0.07,0.55); grp.add(trap);
+  } else if(role.id==='thief'){
+    // 目元マスクと戦利品の袋
+    box(0.46,0.16,0.1,0x1c1f2e,0,1.84,0.22);
+    ball(0.30,0x7a6248,-0.52,0.62,0.25);
+    box(0.16,0.2,0.16,0x9a7a52,-0.52,0.92,0.25);
+  } else if(role.id==='miko'){
+    // 赤いリボンとお札
+    box(0.3,0.18,0.08,0xd83a4a,-0.2,2.22,0.1,0,0.5);
+    box(0.3,0.18,0.08,0xd83a4a,0.2,2.22,0.1,0,-0.5);
+    ball(0.09,0xb82a3a,0,2.2,0.12);
+    box(0.16,0.52,0.03,0xfff6e0,0.55,1.15,0.3,0.15);
+    box(0.05,0.3,0.035,0xd83a4a,0.55,1.15,0.32,0.15);
+  } else if(role.id==='hunter'){
+    // 背中の弓と懐中電灯
+    var bow = new THREE.Mesh(new THREE.TorusGeometry(0.62,0.035,8,20,Math.PI*1.15),
+      new THREE.MeshLambertMaterial({color:0x5a4028}));
+    bow.position.set(0,1.35,-0.42); bow.rotation.z = Math.PI*0.92; grp.add(bow);
+    var torch = new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.09,0.3,10),
+      new THREE.MeshLambertMaterial({color:0x2c3040}));
+    torch.position.set(0.55,0.95,0.3); torch.rotation.x = Math.PI/2.4; grp.add(torch);
+    ball(0.06,0xfff2b0,0.55,1.08,0.44,0xffd98a);
+  } else if(role.id==='smith'){
+    // ハンマーと前掛け
+    box(0.56,0.85,0.07,0x4a4038,0,0.98,0.4);
+    var handle = new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.045,0.85,8),
+      new THREE.MeshLambertMaterial({color:0x7a5a34}));
+    handle.position.set(0.6,0.95,0.25); handle.rotation.z = -0.25; grp.add(handle);
+    box(0.34,0.2,0.2,0x8a93a8,0.71,1.4,0.25);
+  }
+}
+function buildLobbyScene(){
+  lobbyScene = new THREE.Scene();
+  lobbyScene.background = new THREE.Color(0x070a16);
+  lobbyScene.fog = new THREE.Fog(0x070a16, 14, 30);
+  lobbyCamera = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, 0.1, 100);
+  lobbyScene.add(new THREE.HemisphereLight(0x8a9ac8, 0x241a12, 0.55));
+  var key = new THREE.PointLight(0xffd9a0, 60, 22, 1.7);
+  key.position.set(0.6, 4.6, 3.2); lobbyScene.add(key);
+  var killerLight = new THREE.PointLight(0xff5544, 26, 12, 1.8);
+  killerLight.position.set(5.9, 3.4, 1.6); lobbyScene.add(killerLight);
+  var moonLight = new THREE.DirectionalLight(0x9fb8ff, 0.5);
+  moonLight.position.set(-6, 8, 4); lobbyScene.add(moonLight);
+
+  function lbox(w,h,d,mat,x,y,z,ry){
+    var m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+    m.position.set(x,y,z);
+    if(ry) m.rotation.y = ry;
+    lobbyScene.add(m);
+    return m;
+  }
+  var floorMat = new THREE.MeshLambertMaterial({map:woodFloorTex});
+  var floor = new THREE.Mesh(new THREE.PlaneGeometry(30,18), floorMat);
+  floor.rotation.x = -Math.PI/2; floor.position.set(0.8,0,1);
+  lobbyScene.add(floor);
+  var rug = new THREE.Mesh(new THREE.PlaneGeometry(11.5,4.6),
+    new THREE.MeshLambertMaterial({color:0x4a2436}));
+  rug.rotation.x = -Math.PI/2; rug.position.set(0.8,0.02,-0.4);
+  lobbyScene.add(rug);
+  // 背景の校舎壁・窓・黒板
+  var wallMat = new THREE.MeshLambertMaterial({map:wallTex});
+  lbox(20,7,0.4,wallMat,0.8,3.5,-3.8);
+  var boardMat = new THREE.MeshLambertMaterial({color:0x1e3328});
+  lbox(6.4,2.2,0.12,boardMat,-0.6,3.1,-3.55);
+  lbox(6.7,0.14,0.16,woodMat,-0.6,4.27,-3.55);
+  lbox(6.7,0.14,0.16,woodMat,-0.6,1.93,-3.55);
+  var winMat = new THREE.MeshLambertMaterial({color:0x2a3d66, emissive:0x35508c, emissiveIntensity:0.85});
+  [-7.6,-5.2,3.9,6.3].forEach(function(wx){
+    lbox(1.7,2.9,0.1,winMat,wx,3.4,-3.56);
+    lbox(0.09,2.9,0.12,darkMat,wx,3.4,-3.5);
+    lbox(1.7,0.09,0.12,darkMat,wx,3.4,-3.5);
+  });
+  // 月明かりの窓明かり（左）と赤い垂れ幕（キラー側）
+  lbox(1.15,3.6,0.08,new THREE.MeshLambertMaterial({color:0x5e1a24}),7.9,3.2,-3.5);
+  lbox(1.15,3.6,0.08,new THREE.MeshLambertMaterial({color:0x24365e}),-8.9,3.2,-3.5);
+  // 長机（第五人格のテーブル席）
+  lbox(8.8,0.16,1.25,woodMat,0,0.94,0.05);
+  lbox(8.4,0.72,0.95,new THREE.MeshLambertMaterial({color:0x4e3822}),0,0.5,0.05);
+  [-4.1,4.1].forEach(function(dx){ lbox(0.22,0.94,1.05,woodDarkMat,dx,0.47,0.05); });
+  // 机上の燭台・書類・封印石の欠片
+  lobbyFlames = [];
+  [-2.3,0,2.3].forEach(function(cx){
+    var stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.09,0.34,8),
+      new THREE.MeshLambertMaterial({color:0x8a7a3a}));
+    stem.position.set(cx,1.19,0.05); lobbyScene.add(stem);
+    var flame = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffc46b,
+      transparent:true,opacity:0.95,depthWrite:false}));
+    flame.position.set(cx,1.5,0.05); flame.scale.set(0.55,0.8,1);
+    lobbyScene.add(flame); lobbyFlames.push(flame);
+  });
+  [-3.45,-1.15,1.15,3.45].forEach(function(cx,i){
+    var paper = lbox(0.62,0.03,0.44,new THREE.MeshLambertMaterial({color:0xe8e2cc}),cx,1.04,0.28);
+    paper.rotation.y = (i%2 ? -1 : 1) * 0.16;
+    var shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.13),
+      new THREE.MeshLambertMaterial({color:0x6ea8ff, emissive:0x6ea8ff, emissiveIntensity:0.9}));
+    shard.position.set(cx+0.48,1.16,-0.18); lobbyScene.add(shard);
+    lobbyFlames.push(shard);
+  });
+  // 椅子
+  [-3.45,-1.15,1.15,3.45].forEach(function(cx){
+    lbox(0.85,0.12,0.8,woodMat,cx,0.52,-1.05);
+    lbox(0.85,1.25,0.12,woodMat,cx,1.15,-1.42);
+    [-0.36,0.36].forEach(function(dx){
+      lbox(0.09,0.52,0.09,woodDarkMat,cx+dx,0.26,-0.72);
+      lbox(0.09,0.52,0.09,woodDarkMat,cx+dx,0.26,-1.38);
+    });
+  });
+  // キラーの台座と仕切り
+  var dais = new THREE.Mesh(new THREE.CylinderGeometry(1.35,1.6,0.42,20),
+    new THREE.MeshLambertMaterial({color:0x2c2f3e}));
+  dais.position.set(5.9,0.21,-0.85); lobbyScene.add(dais);
+  var daisGlow = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xff5544,
+    transparent:true,opacity:0.32,depthWrite:false}));
+  daisGlow.position.set(5.9,1.7,-0.85); daisGlow.scale.set(4.6,4.6,1);
+  lobbyScene.add(daisGlow);
+  lobbyFlames.push(daisGlow);
+  lbox(0.18,2.6,2.2,new THREE.MeshLambertMaterial({color:0x3a3f52}),4.75,1.3,-1.7);
+  // 吊りランプ
+  [-3.2,0.6,4.2].forEach(function(lx){
+    var cord = new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,1.6,6), darkMat);
+    cord.position.set(lx,5.6,-0.4); lobbyScene.add(cord);
+    var shade = new THREE.Mesh(new THREE.ConeGeometry(0.55,0.5,14),
+      new THREE.MeshLambertMaterial({color:0x2e4a3e, emissive:0xffd9a0, emissiveIntensity:0.25}));
+    shade.position.set(lx,4.75,-0.4); lobbyScene.add(shade);
+    var bulb = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffe2b0,
+      transparent:true,opacity:0.85,depthWrite:false}));
+    bulb.position.set(lx,4.5,-0.4); bulb.scale.set(1.5,1.5,1);
+    lobbyScene.add(bulb); lobbyFlames.push(bulb);
+  });
+  lobbySlots = {survivors:[null,null,null,null], killer:null};
+}
+function setLobbySlot(kind, index, key, buildFn){
+  var cur = kind==='killer' ? lobbySlots.killer : lobbySlots.survivors[index];
+  if(cur && cur.key === key) return cur;
+  if(cur && cur.grp) lobbyScene.remove(cur.grp);
+  var built = buildFn();
+  lobbyScene.add(built.grp);
+  var slot = {key:key, grp:built.grp, mesh:built.mesh, baseY:built.baseY||0,
+              phase:Math.random()*10};
+  if(kind==='killer') lobbySlots.killer = slot;
+  else lobbySlots.survivors[index] = slot;
+  return slot;
+}
+function selfRing(color){
+  var ring = new THREE.Mesh(new THREE.TorusGeometry(0.78,0.045,8,32),
+    new THREE.MeshBasicMaterial({color:color, transparent:true, opacity:0.9}));
+  ring.rotation.x = Math.PI/2;
+  return ring;
+}
+function updateLobby3D(room){
+  if(!lobbyScene) buildLobbyScene();
+  var survivorMembers = room.members.filter(function(m){ return m.faction==='survivor'; });
+  var killerMember = room.members.filter(function(m){ return m.faction==='killer'; })[0];
+  var xs = [-3.45,-1.15,1.15,3.45];
+  for(var i=0;i<4;i++){
+    (function(idx){
+      var m = survivorMembers[idx];
+      var role = m ? roleById(m.roleId || 'mage') : null;
+      var key = m ? 's|' + m.id + '|' + role.id + '|' + m.name
+                  : 'cpu|' + idx;
+      setLobbySlot('survivor', idx, key, function(){
+        var mesh = survivorMesh(role || {color:0x5a6478});
+        if(role) addRoleProps(mesh, role);
+        // 着席ポーズ: 机に手をつく
+        mesh.grp.position.set(xs[idx], -0.38, -0.95);
+        mesh.legL.rotation.x = -1.35; mesh.legR.rotation.x = -1.35;
+        mesh.armL.rotation.x = -0.8; mesh.armR.rotation.x = -0.8;
+        var isMe = m && m.id===NET.clientId;
+        var label = lobbyLabel(m ? m.name + '（' + role.name + '）' : 'CPU',
+          isMe ? '#ffd98a' : (m ? '#ffffff' : '#9aa4bd'));
+        label.position.y = 2.62;
+        mesh.grp.add(label);
+        if(isMe){
+          var ring = selfRing(0xffd98a);
+          ring.position.y = 0.42;
+          mesh.grp.add(ring);
+        }
+        return {grp:mesh.grp, mesh:mesh, baseY:-0.38};
+      });
+    })(i);
+  }
+  var showType, killerKey, killerLabelText;
+  if(killerMember){
+    var isMeK = killerMember.id===NET.clientId;
+    // サバイバー視点では影姿。キラー本人だけ自分の種類が見える。
+    showType = isMeK ? (killerMember.killerId || 'knight') : 'hidden';
+    var kd = KILLERS.filter(function(k){ return k.id===killerMember.killerId; })[0];
+    killerLabelText = killerMember.name + '（' + (isMeK && kd ? kd.name : '？？？') + '）';
+    killerKey = 'k|' + killerMember.id + '|' + showType + '|' + killerMember.name;
+  } else {
+    showType = 'hidden';
+    killerLabelText = 'CPU（？？？）';
+    killerKey = 'k|cpu|hidden';
+  }
+  setLobbySlot('killer', 0, killerKey, function(){
+    var mesh = killerMesh(showType);
+    mesh.grp.position.set(5.9, 0.42, -0.85);
+    mesh.grp.rotation.y = -0.28;
+    var label = lobbyLabel(killerLabelText,
+      killerMember && killerMember.id===NET.clientId ? '#ffd98a' : '#ff9a9a');
+    label.position.y = 3.5;
+    mesh.grp.add(label);
+    if(killerMember && killerMember.id===NET.clientId){
+      var ring = selfRing(0xffd98a);
+      ring.position.y = 0.06;
+      mesh.grp.add(ring);
+    }
+    return {grp:mesh.grp, mesh:mesh, baseY:0.42};
+  });
+}
+function animateLobby(t){
+  var aspect = innerWidth/Math.max(1,innerHeight);
+  var dist = aspect < 0.75 ? 16.5 : aspect < 1.1 ? 13.5 : 10.6;
+  lobbyCamera.position.set(1.0 + Math.sin(t*0.16)*0.35, aspect < 0.75 ? 3.6 : 2.55, dist);
+  lobbyCamera.lookAt(1.0, 1.35, -0.6);
+  lobbyFlames.forEach(function(f,i){
+    if(f.isSprite){
+      var s = 0.9 + Math.sin(t*9 + i*1.7)*0.13 + Math.sin(t*23 + i)*0.05;
+      f.material.opacity = Math.min(1, 0.82*s + 0.15);
+    } else {
+      f.rotation.y += 0.02;
+      f.position.y = 1.16 + Math.sin(t*2 + i)*0.035;
+    }
+  });
+  if(!lobbySlots) return;
+  lobbySlots.survivors.forEach(function(slot,i){
+    if(!slot) return;
+    var sway = Math.sin(t*1.6 + slot.phase)*0.035;
+    slot.grp.position.y = slot.baseY + Math.abs(Math.sin(t*1.3 + slot.phase))*0.03;
+    slot.grp.rotation.y = sway;
+    if(slot.mesh.armL) slot.mesh.armL.rotation.x = -0.8 + Math.sin(t*1.6 + slot.phase)*0.07;
+    if(slot.mesh.armR) slot.mesh.armR.rotation.x = -0.8 - Math.sin(t*1.6 + slot.phase)*0.07;
+  });
+  var ks = lobbySlots.killer;
+  if(ks){
+    ks.grp.position.y = ks.baseY + Math.sin(t*1.1 + ks.phase)*0.045;
+    ks.grp.rotation.y = -0.28 + Math.sin(t*0.5 + ks.phase)*0.08;
+    if(ks.mesh.armL) ks.mesh.armL.rotation.x = Math.sin(t*1.1 + ks.phase)*0.1;
+    if(ks.mesh.armR) ks.mesh.armR.rotation.x = -Math.sin(t*1.1 + ks.phase)*0.1;
+  }
+}
+
 // ---------- helpers ----------
 function dist2d(ax,az,bx,bz){ var dx=ax-bx, dz=az-bz; return Math.hypot(dx,dz); }
 function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
@@ -1942,9 +2309,10 @@ function isActive(s){ return s.state==='normal' || s.state==='injured'; }
     var b = document.createElement('button');
     b.className = 'selBtn' + (r===selectedRole ? ' sel' : '');
     b.innerHTML = r.name + '<small>' + r.desc + '</small>';
+    b.style.borderTop = '5px solid #' + ('000000'+r.color.toString(16)).slice(-6);
     b.addEventListener('click', function(){
       selectedRole = r;
-      if(NET.inLobby) netSendSelect();
+      if(NET.inLobby){ netSendSelect(); optimisticLobbySelect(); }
       Array.prototype.forEach.call(rg.children, function(c){ c.classList.remove('sel'); });
       b.classList.add('sel');
     });
@@ -1955,9 +2323,10 @@ function isActive(s){ return s.state==='normal' || s.state==='injured'; }
     var b = document.createElement('button');
     b.className = 'selBtn' + (k===selectedKiller ? ' sel' : '');
     b.innerHTML = k.name + '<small>' + k.desc + '</small>';
+    b.style.borderTop = '5px solid ' + (k.id==='knight' ? '#6ea8ff' : k.id==='beast' ? '#ff7b4a' : '#b18cff');
     b.addEventListener('click', function(){
       selectedKiller = k;
-      if(NET.inLobby) netSendSelect();
+      if(NET.inLobby){ netSendSelect(); optimisticLobbySelect(); }
       Array.prototype.forEach.call(kg.children, function(c){ c.classList.remove('sel'); });
       b.classList.add('sel');
     });
@@ -3168,6 +3537,8 @@ function returnToLobby(){
   netSend({type:'returnLobby'});
 }
 function beginMatchUI(){
+  document.body.classList.remove('waiting3d');
+  document.getElementById('overlay').classList.remove('waiting3d');
   document.getElementById('overlay').style.display = 'none';
   document.getElementById('resultOverlay').style.display = 'none';
   NET.inLobby = false;
@@ -3306,6 +3677,7 @@ function setModeUI(online){
   document.getElementById('lobbyPanel').style.display =
     (online && NET.inLobby) ? 'flex' : 'none';
   updateSelectVisibility(online);
+  syncWaitingClass();
 }
 function updateSelectVisibility(online){
   // オンラインではキャラ選択は待機画面でのみ表示する（部屋画面は陣営選択のみ）。
@@ -3423,6 +3795,12 @@ function syncSelectGrids(){
     c.classList.toggle('sel', KILLERS[i]===selectedKiller);
   });
 }
+function optimisticLobbySelect(){
+  if(!NET.room || NET.room.phase!=='waiting') return;
+  var me = NET.room.members.filter(function(m){ return m.id===NET.clientId; })[0];
+  if(me){ me.roleId = selectedRole.id; me.killerId = selectedKiller.id; }
+  updateLobby3D(NET.room);
+}
 function renderLobby(){
   var room = NET.room;
   if(!room) return;
@@ -3465,6 +3843,8 @@ function renderLobby(){
     ? '全員が部屋画面に戻るのを待っています…'
     : waiting ? '対戦開始（空き枠はCPU）' : '待機画面へ進む';
   document.getElementById('netBackBtn').style.display = (isHost && waiting) ? '' : 'none';
+  syncWaitingClass();
+  if(waiting) updateLobby3D(room);
   var waitEl = document.getElementById('lobbyWait');
   waitEl.style.display = isHost ? 'none' : '';
   waitEl.textContent = !room.allInLobby
@@ -3900,6 +4280,13 @@ function animate(){
   var now = performance.now();
   var dt = Math.min(0.05, (now-lastT)/1000); lastT = now;
   var t = now/1000;
+
+  if(isWaitingLobby()){
+    if(!lobbyScene) updateLobby3D(NET.room);
+    animateLobby(t);
+    renderer.render(lobbyScene, lobbyCamera);
+    return;
+  }
 
   stones.forEach(function(st){
     st.crystal.rotation.y += dt*1.4;
