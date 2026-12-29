@@ -373,7 +373,8 @@ var CFG = {
   viewRadiusKiller: 11,     // 視界半径（キラー・仮値）
   viewConeDeg: 110,         // 視野角（度・仮値）
   viewNearRadius: 2,        // 周囲の小円視界の半径（仮値）
-  viewLockerRadius: 6       // ロッカー内の視界半径（仮値）
+  viewLockerRadius: 6,      // ロッカー内の視界半径（仮値）
+  viewShadowAlpha: 0.72     // 影（視界外）の暗さ。オブジェクトは半透明に見える
 };
 
 var ROLES = [
@@ -4176,29 +4177,69 @@ function visibilityPolygon(vp){
   var boxes = visionBlockers(vp.ox, vp.oz, vp.R);
   var angles = [];
   var i, a;
-  for(a=0; a<Math.PI*2; a+=Math.PI/45) angles.push(a);
-  var half = vp.cone/2;
-  for(a=-half; a<=half; a+=Math.PI/90) angles.push(vp.yaw + a);
+  // 円弧を滑らかにするための基礎レイ（1°刻み）
+  for(a=0; a<Math.PI*2; a+=Math.PI/180) angles.push(a);
+  // 遮蔽物の頂点方向へ正確にレイを飛ばし、影の輪郭を角から正確に伸ばす
+  var EPS = 0.0001;
   boxes.forEach(function(c){
     var corners = [[c.minX,c.minZ],[c.maxX,c.minZ],[c.minX,c.maxZ],[c.maxX,c.maxZ]];
     corners.forEach(function(pt){
       var dx = pt[0]-vp.ox, dz = pt[1]-vp.oz;
       if(dx*dx+dz*dz > (vp.R+3)*(vp.R+3)) return;
       var ang = Math.atan2(dx,dz);
-      angles.push(ang-0.0018, ang, ang+0.0018);
+      angles.push(ang-EPS, ang, ang+EPS);
     });
   });
+  // 角度を [0, 2π) に正規化してから並べる（atan2の負角と混ぜると
+  // ポリゴンが自己交差して影の輪郭がカクカクになる）
+  var TAU = Math.PI*2;
+  for(i=0;i<angles.length;i++){
+    var na = angles[i] % TAU;
+    angles[i] = na < 0 ? na + TAU : na;
+  }
   angles.sort(function(x,y){ return x-y; });
+  // レイ×ボックス判定を高速化するため平坦配列化
+  var nb = boxes.length;
+  var bMinX = new Float64Array(nb), bMaxX = new Float64Array(nb);
+  var bMinZ = new Float64Array(nb), bMaxZ = new Float64Array(nb);
+  for(i=0;i<nb;i++){
+    bMinX[i]=boxes[i].minX; bMaxX[i]=boxes[i].maxX;
+    bMinZ[i]=boxes[i].minZ; bMaxZ[i]=boxes[i].maxZ;
+  }
+  var ox = vp.ox, oz = vp.oz, R = vp.R;
   var pts = [];
+  var prevAng = -1e9;
   for(i=0;i<angles.length;i++){
     var ang2 = angles[i];
+    if(ang2 - prevAng < 1e-7) continue;
+    prevAng = ang2;
     var dx = Math.sin(ang2), dz = Math.cos(ang2);
-    var best = vp.R;
-    for(var j=0;j<boxes.length;j++){
-      var t = rayBoxDist(vp.ox, vp.oz, dx, dz, boxes[j]);
-      if(t > 0 && t < best) best = t;
+    var best = R;
+    var invX = Math.abs(dx) < 1e-12 ? 0 : 1/dx;
+    var invZ = Math.abs(dz) < 1e-12 ? 0 : 1/dz;
+    for(var j=0;j<nb;j++){
+      var tmin = 0, tmax = best, t1, t2, tmp;
+      if(invX === 0){
+        if(ox < bMinX[j] || ox > bMaxX[j]) continue;
+      } else {
+        t1 = (bMinX[j]-ox)*invX; t2 = (bMaxX[j]-ox)*invX;
+        if(t1 > t2){ tmp=t1; t1=t2; t2=tmp; }
+        if(t1 > tmin) tmin = t1;
+        if(t2 < tmax) tmax = t2;
+        if(tmin > tmax) continue;
+      }
+      if(invZ === 0){
+        if(oz < bMinZ[j] || oz > bMaxZ[j]) continue;
+      } else {
+        t1 = (bMinZ[j]-oz)*invZ; t2 = (bMaxZ[j]-oz)*invZ;
+        if(t1 > t2){ tmp=t1; t1=t2; t2=tmp; }
+        if(t1 > tmin) tmin = t1;
+        if(t2 < tmax) tmax = t2;
+        if(tmin > tmax) continue;
+      }
+      if(tmin > 0.001 && tmin < best) best = tmin;
     }
-    pts.push([vp.ox + dx*best, vp.oz + dz*best]);
+    pts.push([ox + dx*best, oz + dz*best]);
   }
   return pts;
 }
@@ -4209,7 +4250,7 @@ function drawDarkness(ctx, w, h, vp, toScreen){
   var g = darkCanvas.getContext('2d');
   g.globalCompositeOperation = 'source-over';
   g.clearRect(0,0,w,h);
-  g.fillStyle = 'rgba(3,5,12,0.96)';
+  g.fillStyle = 'rgba(3,5,12,' + CFG.viewShadowAlpha + ')';
   g.fillRect(0,0,w,h);
   var poly = visibilityPolygon(vp);
   var origin = toScreen(vp.ox, vp.oz);
@@ -4238,7 +4279,7 @@ function drawDarkness(ctx, w, h, vp, toScreen){
     var half = vp.cone/2;
     g.beginPath();
     g.moveTo(origin[0], origin[1]);
-    var steps = 28;
+    var steps = 180;
     for(var i=0;i<=steps;i++){
       var a = vp.yaw - half + vp.cone * i/steps;
       g.lineTo(origin[0] + Math.sin(a)*vp.R*scale*1.05,
@@ -4638,10 +4679,12 @@ function drawWorld(ctx, w, h, t, camX, camZ, scale, vp){
   // 夜の青み
   ctx.fillStyle = 'rgba(12,18,44,.16)';
   ctx.fillRect(0,0,w,h);
-  // キャラクター
+  // 影（半透明の暗幕）。オブジェクトは影の中でも薄く見える
+  if(vp) drawDarkness(ctx, w, h, vp, toScreen);
+  // キャラクターは暗幕の上に、視界内かつ遮蔽されていない者だけ描く
+  // （影の中のキラー/サバイバーは半透明でも一切見えない）
   var labels = [];
   drawCharacters(ctx, t, scale, toScreen, vp, labels);
-  if(vp) drawDarkness(ctx, w, h, vp, toScreen);
   labels.forEach(function(L){ drawLabel(ctx, L[0], L[1], L[2], L[3], scale); });
 }
 function drawGatesHooksStones(ctx, t, scale, toScreen, viewL, viewR, viewT, viewB){
