@@ -229,7 +229,7 @@
 </div>
 <div id="partyHud"></div>
 <div id="minimapWrap"><canvas id="minimap"></canvas><div id="minimapHint">Mキー：マップ</div></div>
-<div id="bigMapWrap"><canvas id="bigMap"></canvas><div id="bigMapLegend">◆封印石（金＝解除済み）　脱出ゲート（金＝開放中）　<span id="bigMapLegendSide"></span><br>Mキー／タップで閉じる</div></div>
+<div id="bigMapWrap"><canvas id="bigMap"></canvas><div id="bigMapLegend">◆発見した封印石（金＝解除済み）　脱出ゲート（金＝開放中）　<span id="bigMapLegendSide"></span><br>Mキー／タップで閉じる</div></div>
 <div id="warnText">⚠ キラー接近</div>
 <div id="crosshair"></div>
 <div id="prompt"></div>
@@ -2548,6 +2548,7 @@ function cleanupMatchState(){
   traps = [];
   survivors = []; killer = null; player = null; localIsKiller = false;
   unsealedCount = 0; gateOpen = false;
+  discoveredStones = {}; // 発見済み封印石は試合ごとにリセット
   document.getElementById('stoneCount').textContent = '封印石 0 / ' + NEED;
   stones.forEach(function(st){
     st.progress = 0; st.done = false;
@@ -3724,6 +3725,9 @@ function beginMatchUI(){
   NET.inLobby = false;
   ended = false;
   started = true; startTime = performance.now();
+  document.body.classList.add('inMatch');
+  document.getElementById('stoneCount').textContent = '封印石 ' + unsealedCount + ' / ' + NEED;
+  timerEl.textContent = '00:00';
   pokeCursor();
   document.getElementById('crosshair').style.display = 'none';
   cam2d.init = false;
@@ -3782,6 +3786,9 @@ var hurtVig = document.getElementById('hurtVignette');
 var curseVig = document.getElementById('curseVignette');
 var warnText = document.getElementById('warnText');
 function updateHud(t){
+  // 封印石の数とタイマーはサバイバー・キラー共通で表示する
+  document.getElementById('stoneCount').textContent = '封印石 ' + unsealedCount + ' / ' + NEED;
+  timerEl.textContent = fmtTime(NET.mode==='guest' ? (NET.elapsed || 0) : (performance.now() - startTime));
   survivors.forEach(function(s){
     if(!s.hudRow) return;
     var label, cls;
@@ -6182,10 +6189,20 @@ function updateFacing(){
 
 // ---- ミニマップ／大マップ ----
 // 表示内容（仮決め）:
-//  サバイバー: 自分＋味方サバイバーの位置、封印石、脱出ゲート。キラーは表示しない。
-//  キラー: 自分、封印石、脱出ゲート、処刑台。サバイバーは表示しない。
-//  吊られている味方は赤い点滅＋！で表示する。
+//  サバイバー: 自分、発見した封印石、脱出ゲート。味方・キラーの位置は表示しない。
+//  キラー: 自分、発見した封印石、脱出ゲート、処刑台。サバイバーの位置は表示しない。
+//  封印石は自分が発見したものだけ表示する（発見判定は updateStoneDiscovery）。
 var bigMapOpen = false;
+var discoveredStones = {}; // index -> true（自分の発見状態。オンラインでも共有しない）
+// 発見判定（仮決め）: 自分の視界内（扇形＋遮蔽なし）に入った封印石を発見として記録し、
+// 以後マップに表示し続ける。試合ごとにリセット。サバイバー・キラー共通。
+function updateStoneDiscovery(vp){
+  if(!vp || !started || ended) return;
+  stones.forEach(function(st, idx){
+    if(discoveredStones[idx]) return;
+    if(isBrightVisible(vp, st.x, st.z, 1.7, null)) discoveredStones[idx] = true;
+  });
+}
 var MAP_ROOMS = [
   ['更衣室',-36.5,-27.5],['音楽室',-16.7,-27.5],['教室',0,-27.5],['図書室',16.7,-27.5],['放送室',36.5,-27.5],
   ['体育館',-36.5,-9.5],['職員室',36.5,-9.5],
@@ -6200,7 +6217,7 @@ function setBigMap(open){
   var side = document.getElementById('bigMapLegendSide');
   if(side) side.textContent = localIsKiller
     ? '赤丸＝処刑台（サバイバーの位置は表示されません）'
-    : '色つき丸＝味方（！＝ダウン／吊られ中。キラーの位置は表示されません）';
+    : '味方・キラーの位置は表示されません';
 }
 function toggleBigMap(){
   if(!started || ended) return;
@@ -6307,8 +6324,9 @@ function drawMapCanvas(cv, big, t){
       }
     });
   }
-  // 封印石
-  stones.forEach(function(st){
+  // 封印石（自分が発見したものだけ表示）
+  stones.forEach(function(st, idx){
+    if(!discoveredStones[idx]) return;
     var sx = X(st.x), sy = Y(st.z);
     ctx.save();
     ctx.translate(sx, sy);
@@ -6340,37 +6358,6 @@ function drawMapCanvas(cv, big, t){
     }
     ctx.restore();
   });
-  // 味方サバイバー（サバイバー視点のみ。キラーの位置は出さない）
-  if(!localIsKiller){
-    survivors.forEach(function(s){
-      if(s === player) return;
-      if(s.state === 'dead' || s.state === 'escaped') return;
-      var px = X(s.x), py = Y(s.z);
-      var alert = (s.state === 'captured' || s.state === 'downed');
-      if(alert){
-        ctx.strokeStyle = 'rgba(255,70,70,' + (0.6 + Math.sin(t*6)*0.4) + ')';
-        ctx.lineWidth = big ? 2.6 : 2;
-        ctx.beginPath(); ctx.arc(px, py, mr*1.7, 0, Math.PI*2); ctx.stroke();
-      }
-      ctx.beginPath(); ctx.arc(px, py, mr*0.82, 0, Math.PI*2);
-      ctx.fillStyle = hexCss(s.role.color); ctx.fill();
-      ctx.strokeStyle = s.state === 'injured' ? '#ffb35c' : 'rgba(255,255,255,.9)';
-      ctx.lineWidth = big ? 2 : 1.5; ctx.stroke();
-      if(alert){
-        ctx.font = 'bold ' + (big ? 15 : 11) + 'px sans-serif';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-        ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(6,8,16,.9)';
-        ctx.strokeText('！', px, py - mr*1.5);
-        ctx.fillStyle = '#ff6b6b'; ctx.fillText('！', px, py - mr*1.5);
-        if(big){
-          ctx.font = 'bold 12px "Hiragino Sans","Noto Sans JP",sans-serif';
-          ctx.textBaseline = 'top';
-          ctx.strokeText(s.name, px, py + mr*1.9);
-          ctx.fillStyle = '#ffb3b3'; ctx.fillText(s.name, px, py + mr*1.9);
-        }
-      }
-    });
-  }
   // 自分（向きの扇形つき）
   if(player){
     var mx = X(player.x), my = Y(player.z);
@@ -6469,6 +6456,7 @@ function render2D(t, dt){
   ctx.translate(shakeX, shakeY);
   drawWorld(ctx, w, h, t, cam2d.x, cam2d.z, scale, vp);
   ctx.restore();
+  updateStoneDiscovery(vp);
   drawMaps(t);
   // カーソル位置の照準リング（PC）
   if(!isTouch && !ended){
@@ -6907,7 +6895,11 @@ window.__game2d = {
   showScreen: showScreen, drawHome2D: drawHome2D,
   startVault: startVault, updateVault: updateVault, dropPallet: dropPallet, drawBean: drawBean,
   get homeScreen(){ return homeScreen; },
-  get lobbyState(){ return lobbyState; }
+  get lobbyState(){ return lobbyState; },
+  get discoveredStones(){ return discoveredStones; },
+  updateStoneDiscovery: updateStoneDiscovery, drawMapCanvas: drawMapCanvas,
+  get localIsKiller(){ return localIsKiller; },
+  NET: NET, beginMatchUI: beginMatchUI, updateHud: updateHud, updateMapVisibility: updateMapVisibility
 };
 animate();
 })();
