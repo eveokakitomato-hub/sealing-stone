@@ -267,7 +267,7 @@
       <button class="homeMenuBtn" id="menuAbilityBtn"><span class="menuIcon">✨</span><span>アビリティ<small>各キャラの能力とクールダウン</small></span></button>
       <button class="homeMenuBtn" id="menuFriendBtn"><span class="menuIcon">👥</span><span>フレンド<small>自分の名前・最近遊んだ人・部屋コード共有</small></span></button>
     </div>
-    <p id="versionTag">2D版 v5</p>
+    <p id="versionTag">2D版 v6</p>
   </div>
   <div class="screenPanel" id="playPanel">
   <button class="backBtn" id="playBackBtn">← ホームへ戻る</button>
@@ -513,6 +513,9 @@ var CFG = {
   teleportCd: 18, teleportDist: 11,
   curseRadius: 9, curseMult: 0.75,
   warnRadius: 22, warnRadiusScout: 32,
+  heartRadius: 14,          // 心音警告が始まる距離（m・仮値）
+  heartRadiusScout: 20,     // 斥候は心音も遠くから聞こえる（m・仮値）
+  heartVolMax: 0.32,        // 心音の最大音量（仮値）
   skillCheckInterval: 5,   // スキルチェック判定間隔（秒）
   skillCheckChance: 0.5,   // 判定ごとにスキルチェックが発生する確率
   palletVaultFast: 0.5,     // 板の高速乗り越え（ダッシュでまっすぐ突っ込む）
@@ -2342,7 +2345,7 @@ var homeScreen = 'home';
 var charPreview = {kind:'role', id:selectedRole.id};
 var ABILITY_INFO = {
   mage:   {name:'封印術', cd:'パッシブ', effect:'封印石を解く速度+40%。解く役の要。'},
-  scout:  {name:'疾風の足・索敵', cd:'パッシブ', effect:'移動速度+10%。キラー接近の警告が遠くから（' + CFG.warnRadius + 'm→' + CFG.warnRadiusScout + 'm）出て、来る方向も分かる。'},
+  scout:  {name:'疾風の足・索敵', cd:'パッシブ', effect:'移動速度+10%。キラー接近の警告が遠くから（' + CFG.warnRadius + 'm→' + CFG.warnRadiusScout + 'm）出て、来る方向も分かる。心音も遠くから（' + CFG.heartRadius + 'm→' + CFG.heartRadiusScout + 'm）聞こえる。'},
   healer: {name:'癒しの手', cd:'パッシブ', effect:'救出・起こす・回復が2倍速い（救出' + CFG.rescueTime + '秒→' + (CFG.rescueTime/2) + '秒）。6m以内の負傷した味方は自動で少しずつ回復する。'},
   decoy:  {name:'足止め罠', cd:'クールダウン' + CFG.trapCd + '秒', effect:'Fキー（能力ボタン）で罠を置く。踏んだキラーは' + CFG.trapStun + '秒止まり、担いでいたら落とす。最大' + CFG.trapMax + '個まで。ただしキラーに気づかれやすい（探知×1.5）。'},
   thief:  {name:'隠密', cd:'パッシブ', effect:'キラーの探知距離が半分になる。足音で気づかれる距離も半分。'},
@@ -3814,6 +3817,41 @@ var warnVig = document.getElementById('warnVignette');
 var hurtVig = document.getElementById('hurtVignette');
 var curseVig = document.getElementById('curseVignette');
 var warnText = document.getElementById('warnText');
+// ---- キラー接近の心音警告（音＋画面の脈打ち。方向は示さない） ----
+var heartNextAt = 0;   // 次の鼓動の時刻（秒）
+var heartBeatAt = -9;  // 直近の鼓動の時刻（脈打ちの減衰に使う）
+// 距離→心音の強さ 0..1（範囲外は0）
+function heartIntensity(dK){
+  var r = (player && player.role.id==='scout') ? CFG.heartRadiusScout : CFG.heartRadius;
+  return clamp(1 - dK/r, 0, 1);
+}
+// 強さ→鼓動の間隔（秒）。近いほど速い
+function heartInterval(inten){
+  return 1.15 - 0.73*Math.pow(inten, 0.8);   // 仮値: 遠いとき約1.15秒 → 至近約0.42秒
+}
+// 強さ→音量。近いほど大きい
+function heartVolume(inten){
+  return CFG.heartVolMax * (0.2 + 0.8*inten);
+}
+function playHeartbeat(vol){
+  if(!audioCtx || vol <= 0.005) return;
+  if(audioCtx.state === 'suspended') audioCtx.resume();
+  var t0 = audioCtx.currentTime;
+  // ドクン・ドクン（低音の2連打）
+  [[0, 1], [0.16, 0.65]].forEach(function(pair){
+    var at = t0 + pair[0];
+    var osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(62, at);
+    osc.frequency.exponentialRampToValueAtTime(40, at + 0.13);
+    var g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol*pair[1]), at + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
+    osc.connect(g); g.connect(audioCtx.destination);
+    osc.start(at); osc.stop(at + 0.18);
+  });
+}
 function updateHud(t){
   // 封印石の数とタイマーはサバイバー・キラー共通で表示する
   document.getElementById('stoneCount').textContent = '封印石 ' + unsealedCount + ' / ' + NEED;
@@ -3843,7 +3881,20 @@ function updateHud(t){
   if(isActive(player) || player.state==='captured' || player.state==='downed' || player.state==='carried'){
     var inten = clamp(1 - dK/warnR, 0, 1);
     var pulse = 0.6 + 0.4*Math.sin(t*(4+inten*9));
-    warnVig.style.opacity = (inten*inten*0.95*pulse).toFixed(3);
+    // 心音: 担がれ中はキラーが目の前と分かっているので鳴らさない。
+    // ロッカー内・ダウン中・吊られ中は鳴る（近づいてくるのが分かる）。
+    var hInten = player.state==='carried' ? 0 : heartIntensity(dK);
+    if(hInten > 0){
+      if(t >= heartNextAt){
+        heartBeatAt = t;
+        heartNextAt = t + heartInterval(hInten);
+        playHeartbeat(heartVolume(hInten));
+      }
+    } else {
+      heartNextAt = 0;   // 範囲に入ったらすぐ最初の鼓動が来る
+    }
+    var heartEnv = Math.exp(-Math.max(0, t - heartBeatAt)*5.5);   // 鼓動に合わせた脈打ちの減衰
+    warnVig.style.opacity = clamp(inten*inten*0.95*pulse + heartEnv*hInten*0.85, 0, 1).toFixed(3);
     if(dK < 13){
       var txt = '⚠ キラー接近';
       if(player.role.id==='scout'){
@@ -3861,6 +3912,7 @@ function updateHud(t){
   } else {
     warnVig.style.opacity = 0;
     warnText.style.display = 'none';
+    heartNextAt = 0;
   }
   hurtVig.style.opacity = player.state==='injured' ? (0.55+0.2*Math.sin(t*3)).toFixed(3)
     : (player.state==='captured' || player.state==='carried') ? 0.8
